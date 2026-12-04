@@ -31,6 +31,25 @@ local COLORS = {
     Off = Color3.fromRGB(48, 52, 62)
 }
 
+local BONE_OPTIONS = {
+    { label = "Head",             name = "Head" },
+    { label = "Torso",            name = "Torso" },
+    { label = "HumanoidRootPart", name = "HumanoidRootPart" },
+    { label = "Left Arm",         name = "Left Arm" },
+    { label = "Right Arm",        name = "Right Arm" },
+    { label = "Left Leg",         name = "Left Leg" },
+    { label = "Right Leg",        name = "Right Leg" },
+}
+
+local function resolveBone(label)
+    for _, opt in ipairs(BONE_OPTIONS) do
+        if opt.label == label then
+            return opt.name
+        end
+    end
+    return "Head"
+end
+
 -- ===== UNLOAD SYSTEM =====
 local unloaded = false
 local connections = {}
@@ -578,6 +597,140 @@ local function makeSliderRow(parent, title, minV, maxV, defV, fmt, order, cb)
     end))
 end
 
+local function makeDropdownRow(parent, title, options, default, order, cb)
+    local box = Instance.new("Frame")
+    box.Size = UDim2.new(1, 0, 0, 38)
+    box.BackgroundColor3 = COLORS.Card
+    box.BorderSizePixel = 0
+    box.LayoutOrder = order
+    box.Parent = parent
+    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
+    local st = Instance.new("UIStroke", box)
+    st.Color = COLORS.Border
+    st.Thickness = 1
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(0.5, 0, 1, 0)
+    lbl.Position = UDim2.new(0, 12, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = title
+    lbl.TextColor3 = COLORS.Text
+    lbl.Font = Enum.Font.GothamSemibold
+    lbl.TextSize = 12
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Parent = box
+
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, 130, 0, 24)
+    btn.Position = UDim2.new(1, -142, 0.5, -12)
+    btn.BackgroundColor3 = COLORS.Off
+    btn.BorderSizePixel = 0
+    btn.Text = default
+    btn.TextColor3 = COLORS.Text
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 11
+    btn.AutoButtonColor = false
+    btn.Parent = box
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 4)
+
+    local arrow = Instance.new("TextLabel")
+    arrow.Size = UDim2.new(0, 16, 1, 0)
+    arrow.Position = UDim2.new(1, -18, 0, 0)
+    arrow.BackgroundTransparency = 1
+    arrow.Text = "▾"
+    arrow.TextColor3 = COLORS.Muted
+    arrow.Font = Enum.Font.GothamBold
+    arrow.TextSize = 10
+    arrow.Parent = btn
+
+    local list = Instance.new("Frame")
+    list.Size = UDim2.new(0, 130, 0, #options * 26 + 8)
+    list.Position = UDim2.new(1, -142, 1, 4)
+    list.BackgroundColor3 = COLORS.Panel
+    list.BorderSizePixel = 0
+    list.Visible = false
+    list.ZIndex = 50
+    list.Parent = box
+    Instance.new("UICorner", list).CornerRadius = UDim.new(0, 6)
+    local listStroke = Instance.new("UIStroke", list)
+    listStroke.Color = COLORS.Border
+    listStroke.Thickness = 1
+
+    local listLayout = Instance.new("UIListLayout")
+    listLayout.Padding = UDim.new(0, 2)
+    listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    listLayout.Parent = list
+
+    local listPad = Instance.new("UIPadding")
+    listPad.PaddingTop = UDim.new(0, 4)
+    listPad.PaddingBottom = UDim.new(0, 4)
+    listPad.PaddingLeft = UDim.new(0, 4)
+    listPad.PaddingRight = UDim.new(0, 4)
+    listPad.Parent = list
+
+    local current = default
+    local open = false
+
+    local function closeList()
+        open = false
+        list.Visible = false
+        arrow.Text = "▾"
+    end
+
+    btn.MouseButton1Click:Connect(function()
+        if unloaded then return end
+        open = not open
+        list.Visible = open
+        arrow.Text = open and "▴" or "▾"
+    end)
+
+    for idx, opt in ipairs(options) do
+        local optBtn = Instance.new("TextButton")
+        optBtn.Size = UDim2.new(1, 0, 0, 24)
+        optBtn.BackgroundColor3 = COLORS.Card
+        optBtn.BorderSizePixel = 0
+        optBtn.Text = opt
+        optBtn.TextColor3 = COLORS.Text
+        optBtn.Font = Enum.Font.GothamSemibold
+        optBtn.TextSize = 11
+        optBtn.AutoButtonColor = false
+        optBtn.LayoutOrder = idx
+        optBtn.ZIndex = 51
+        optBtn.Parent = list
+        Instance.new("UICorner", optBtn).CornerRadius = UDim.new(0, 4)
+
+        optBtn.MouseEnter:Connect(function()
+            optBtn.BackgroundColor3 = COLORS.Blue
+        end)
+        optBtn.MouseLeave:Connect(function()
+            optBtn.BackgroundColor3 = COLORS.Card
+        end)
+        optBtn.MouseButton1Click:Connect(function()
+            if unloaded then return end
+            current = opt
+            btn.Text = opt
+            closeList()
+            if cb then cb(opt) end
+        end)
+    end
+
+    addConn(UserInputService.InputBegan:Connect(function(inp)
+        if unloaded then return end
+        if open and inp.UserInputType == Enum.UserInputType.MouseButton1 then
+            local mx, my = inp.Position.X, inp.Position.Y
+            local ap = list.AbsolutePosition
+            local as = list.AbsoluteSize
+            local inside = mx >= ap.X and mx <= ap.X + as.X and my >= ap.Y and my <= ap.Y + as.Y
+            local bap = btn.AbsolutePosition
+            local bas = btn.AbsoluteSize
+            local insideBtn = mx >= bap.X and mx <= bap.X + bas.X and my >= bap.Y and my <= bap.Y + bas.Y
+            if not inside and not insideBtn then
+                closeList()
+            end
+        end
+    end))
+end
+
 makeToggleRow(pAim, "ЖЁСТКИЙ АИМ (ЦЕПЛЯЕТ ЗА ПЕРСА)", true, true, 1, function(v)
     state.aimEnabled = v
 end)
@@ -587,14 +740,24 @@ end)
 makeToggleRow(pAim, "РАБОТА ПО ПКМ (RMB)", true, false, 3, function(v)
     state.aimHoldRmb = v
 end)
-makeToggleRow(pAim, "РИСОВАТЬ РАДИУС FOV", false, false, 4, function(v)
+
+local boneLabels = {}
+for _, opt in ipairs(BONE_OPTIONS) do
+    table.insert(boneLabels, opt.label)
+end
+
+makeDropdownRow(pAim, "ЧАСТЬ ТЕЛА ДЛЯ АИМА", boneLabels, "Head", 4, function(label)
+    state.bone = resolveBone(label)
+end)
+
+makeToggleRow(pAim, "РИСОВАТЬ РАДИУС FOV", false, false, 5, function(v)
     FovRing.Visible = v
 end)
-makeSliderRow(pAim, "РАДИУС FOV", 40, 500, 180, "%.0f", 5, function(v)
+makeSliderRow(pAim, "РАДИУС FOV", 40, 500, 180, "%.0f", 6, function(v)
     state.radius = v
     FovRing.Size = UDim2.new(0, v * 2, 0, v * 2)
 end)
-makeSliderRow(pAim, "ЖЁСТКОСТЬ ЗАХВАТА (1.0 = МГНОВЕННО)", 0.1, 1.0, 1.0, "%.2f", 6, function(v)
+makeSliderRow(pAim, "ЖЁСТКОСТЬ ЗАХВАТА (1.0 = МГНОВЕННО)", 0.1, 1.0, 1.0, "%.2f", 7, function(v)
     state.smooth = v
 end)
 
