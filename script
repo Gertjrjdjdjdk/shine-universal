@@ -1,0 +1,913 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local localPlayer = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+local parentGui = game:GetService("CoreGui")
+
+local state = {
+    aimEnabled = true,
+    aimHoldRmb = true,
+    lockTarget = true,
+    espEnabled = true,
+    radius = 180,
+    smooth = 1.0,
+    bone = "Head",
+    menuKey = Enum.KeyCode.LeftAlt,
+    waitingBind = false
+}
+
+local COLORS = {
+    BgDark = Color3.fromRGB(10, 11, 14),
+    Panel = Color3.fromRGB(17, 19, 24),
+    Card = Color3.fromRGB(22, 24, 30),
+    Border = Color3.fromRGB(36, 40, 50),
+    Blue = Color3.fromRGB(16, 78, 224),
+    BlueBright = Color3.fromRGB(34, 108, 255),
+    Text = Color3.fromRGB(240, 244, 252),
+    Muted = Color3.fromRGB(135, 142, 158),
+    Off = Color3.fromRGB(48, 52, 62)
+}
+
+-- ===== UNLOAD SYSTEM =====
+local unloaded = false
+local connections = {}
+
+local function addConn(c)
+    table.insert(connections, c)
+    return c
+end
+
+local ScreenGui
+local TerminalGui
+local clearESP
+
+local function unloadShine()
+    if unloaded then return end
+    unloaded = true
+
+    for _, c in ipairs(connections) do
+        if typeof(c) == "RBXScriptConnection" then
+            c:Disconnect()
+        end
+    end
+    table.clear(connections)
+
+    state.aimEnabled = false
+    state.espEnabled = false
+    if clearESP then clearESP() end
+
+    if ScreenGui and ScreenGui.Parent then
+        ScreenGui:Destroy()
+    end
+end
+
+-- ===== GUI ROOTS =====
+ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "shine_gui"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.Parent = parentGui
+
+TerminalGui = Instance.new("ScreenGui")
+TerminalGui.Name = "shine_terminal"
+TerminalGui.ResetOnSpawn = false
+TerminalGui.IgnoreGuiInset = true
+TerminalGui.DisplayOrder = 100
+TerminalGui.Parent = parentGui
+
+-- ===== TERMINAL =====
+local terminalGui = Instance.new("Frame")
+terminalGui.Name = "ShineTerminalSequence"
+terminalGui.Size = UDim2.fromScale(1, 1)
+terminalGui.Position = UDim2.fromScale(0, 0)
+terminalGui.BackgroundColor3 = Color3.fromRGB(3, 2, 4)
+terminalGui.BackgroundTransparency = 0
+terminalGui.BorderSizePixel = 0
+terminalGui.Visible = false
+terminalGui.ZIndex = 100
+terminalGui.Parent = TerminalGui
+
+local terminalRows = {}
+local terminalChars = "0123456789ABCDEFabcdef_-/\\[]{}<>#%$@!"
+local terminalFiles = {"shine_blade.sys", "mouse_parry.dll", "safe_overlay.bin", "core_module.dat", "render_cache.tmp", "input_hook.sys", "client_node.exe", "memory_0x7FA2.log", "shader_pack.idx", "network_route.cfg"}
+local function terminalRandomLine()
+    local stamp = string.format("[%02d:%02d:%02d]", math.random(0, 23), math.random(0, 59), math.random(0, 59))
+    local hex = string.format("0x%04X", math.random(0, 65535))
+    local size = tostring(math.random(128, 98304))
+    local file = terminalFiles[math.random(1, #terminalFiles)]
+    local tail = ""
+    for _ = 1, 110 do
+        local n = math.random(1, #terminalChars)
+        tail ..= string.sub(terminalChars, n, n)
+    end
+    local prefix = stamp .. "  DIR /S  " .. hex .. "  " .. file .. "  " .. size .. " KB  "
+    return prefix .. tail .. "  [OK]  " .. tail .. "  " .. hex .. "  " .. file .. "  " .. tail .. "  [OK]"
+end
+
+for i = 1, 72 do
+    local line = Instance.new("TextLabel")
+    line.Name = "TerminalRow" .. i
+    line.Size = UDim2.new(1, -8, 0, 22)
+    line.Position = UDim2.new(0, 4, 0, (i - 1) * 23)
+    line.BackgroundTransparency = 1
+    line.Text = terminalRandomLine()
+    line.TextColor3 = Color3.fromRGB(34, 108, 255)
+    line.TextTransparency = 0.24 + (i % 4) * 0.045
+    line.Font = Enum.Font.RobotoMono
+    line.TextSize = 12
+    line.TextXAlignment = Enum.TextXAlignment.Left
+    line.TextYAlignment = Enum.TextYAlignment.Center
+    line.TextTruncate = Enum.TextTruncate.None
+    line.ZIndex = 101
+    local rowFade = Instance.new("UIGradient")
+    rowFade.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.48),
+        NumberSequenceKeypoint.new(0.08, 0.08),
+        NumberSequenceKeypoint.new(0.88, 0.08),
+        NumberSequenceKeypoint.new(1, 0.5)
+    })
+    rowFade.Parent = line
+    line.Parent = terminalGui
+    terminalRows[i] = line
+end
+
+local terminalShade = Instance.new("Frame")
+terminalShade.Size = UDim2.fromScale(1, 0.24)
+terminalShade.Position = UDim2.fromScale(0, 0.38)
+terminalShade.BackgroundColor3 = Color3.fromRGB(3, 2, 4)
+terminalShade.BackgroundTransparency = 0
+terminalShade.BorderSizePixel = 0
+terminalShade.ZIndex = 102
+terminalShade.Parent = terminalGui
+
+local shadeGradient = Instance.new("UIGradient")
+shadeGradient.Transparency = NumberSequence.new({
+    NumberSequenceKeypoint.new(0, 1),
+    NumberSequenceKeypoint.new(0.12, 0),
+    NumberSequenceKeypoint.new(0.88, 0),
+    NumberSequenceKeypoint.new(1, 1)
+})
+shadeGradient.Parent = terminalShade
+
+local terminalTitle = Instance.new("TextLabel")
+terminalTitle.Size = UDim2.new(1, -36, 1, 0)
+terminalTitle.Position = UDim2.new(0, 18, 0, 0)
+terminalTitle.BackgroundTransparency = 1
+terminalTitle.Text = ""
+terminalTitle.TextColor3 = Color3.fromRGB(34, 108, 255)
+terminalTitle.TextStrokeColor3 = Color3.fromRGB(10, 40, 120)
+terminalTitle.TextStrokeTransparency = 0.08
+terminalTitle.Font = Enum.Font.GothamBold
+terminalTitle.TextSize = 42
+terminalTitle.TextWrapped = true
+terminalTitle.ZIndex = 103
+terminalTitle.Parent = terminalShade
+
+local terminalRunning = false
+local terminalTicker = false
+
+local function resetTerminalVisuals()
+    terminalGui.BackgroundTransparency = 0
+    terminalGui.BackgroundColor3 = Color3.fromRGB(3, 2, 4)
+    terminalShade.BackgroundTransparency = 0
+    terminalTitle.TextTransparency = 0
+    terminalTitle.TextStrokeTransparency = 0.08
+    for _, row in ipairs(terminalRows) do
+        row.TextTransparency = 0.12
+    end
+end
+
+local function playTerminalSequence(message, duration, onComplete)
+    if terminalRunning then return end
+    terminalRunning = true
+    terminalGui.Visible = true
+    terminalTitle.Text = ""
+    resetTerminalVisuals()
+    for i, row in ipairs(terminalRows) do
+        row.Position = UDim2.new(0, 4, 0, (i - 1) * 23)
+        row.TextTransparency = 0.08 + math.random() * 0.22
+        row.Text = terminalRandomLine()
+    end
+
+    local started = os.clock()
+    terminalTicker = true
+    task.spawn(function()
+        local lastUpdate = os.clock()
+        while terminalTicker and terminalGui.Parent and terminalGui.Visible do
+            local now = os.clock()
+            local dt = math.min(now - lastUpdate, 0.05)
+            lastUpdate = now
+            local screenHeight = terminalGui.AbsoluteSize.Y
+            for _, row in ipairs(terminalRows) do
+                local y = row.Position.Y.Offset + math.floor(900 * dt)
+                if y > screenHeight then
+                    y = -24
+                    row.Text = terminalRandomLine()
+                    row.TextTransparency = 0.08 + math.random() * 0.22
+                end
+                row.Position = UDim2.new(0, 9, 0, y)
+            end
+            task.wait(0.016)
+        end
+    end)
+
+    terminalTitle.TextTransparency = 1
+    terminalTitle.TextStrokeTransparency = 1
+    TweenService:Create(terminalTitle, TweenInfo.new(0.4), {
+        TextTransparency = 0,
+        TextStrokeTransparency = 0.08
+    }):Play()
+
+    local ok, length = pcall(utf8.len, message)
+    length = (ok and length) or #message
+    for i = 1, length do
+        local nextText
+        local valid, offset = pcall(utf8.offset, message, i + 1)
+        if valid and offset then
+            nextText = string.sub(message, 1, offset - 1)
+        elseif valid then
+            nextText = message
+        else
+            nextText = string.sub(message, 1, i)
+        end
+        terminalTitle.Text = nextText
+        task.wait(0.075)
+    end
+
+    task.wait(math.max(0.5, (duration or 3) - (os.clock() - started)))
+    terminalTicker = false
+
+    local fade = TweenService:Create(terminalGui, TweenInfo.new(0.45), {BackgroundTransparency = 1})
+    fade:Play()
+    for _, row in ipairs(terminalRows) do
+        TweenService:Create(row, TweenInfo.new(0.35), {TextTransparency = 1}):Play()
+    end
+    TweenService:Create(terminalShade, TweenInfo.new(0.35), {BackgroundTransparency = 1}):Play()
+    TweenService:Create(terminalTitle, TweenInfo.new(0.35), {TextTransparency = 1, TextStrokeTransparency = 1}):Play()
+    fade.Completed:Wait()
+    terminalGui.Visible = false
+    resetTerminalVisuals()
+    terminalRunning = false
+    if onComplete then onComplete() end
+end
+
+-- ===== FOV RING =====
+local FovRing = Instance.new("Frame")
+FovRing.AnchorPoint = Vector2.new(0.5, 0.5)
+FovRing.Position = UDim2.new(0.5, 0, 0.5, 0)
+FovRing.Size = UDim2.new(0, state.radius * 2, 0, state.radius * 2)
+FovRing.BackgroundTransparency = 1
+FovRing.Visible = false
+FovRing.Parent = ScreenGui
+Instance.new("UICorner", FovRing).CornerRadius = UDim.new(1, 0)
+local fovStroke = Instance.new("UIStroke", FovRing)
+fovStroke.Color = COLORS.BlueBright
+fovStroke.Thickness = 1.5
+fovStroke.Transparency = 0.2
+
+-- ===== MAIN WINDOW =====
+local MainWin = Instance.new("Frame")
+MainWin.Size = UDim2.new(0, 660, 0, 470)
+MainWin.Position = UDim2.new(0.5, -330, 0.5, -235)
+MainWin.BackgroundColor3 = COLORS.BgDark
+MainWin.BorderSizePixel = 0
+MainWin.Active = true
+MainWin.Draggable = true
+MainWin.ClipsDescendants = true
+MainWin.Parent = ScreenGui
+MainWin.Visible = false
+Instance.new("UICorner", MainWin).CornerRadius = UDim.new(0, 8)
+local winStroke = Instance.new("UIStroke", MainWin)
+winStroke.Color = COLORS.Border
+winStroke.Thickness = 1
+
+local TopHeader = Instance.new("Frame")
+TopHeader.Size = UDim2.new(1, 0, 0, 34)
+TopHeader.BackgroundColor3 = COLORS.Panel
+TopHeader.BorderSizePixel = 0
+TopHeader.Parent = MainWin
+
+local TopTitle = Instance.new("TextLabel")
+TopTitle.Size = UDim2.new(1, -20, 1, 0)
+TopTitle.Position = UDim2.new(0, 10, 0, 0)
+TopTitle.BackgroundTransparency = 1
+TopTitle.Text = "SHINE"
+TopTitle.TextColor3 = COLORS.Text
+TopTitle.Font = Enum.Font.GothamBold
+TopTitle.TextSize = 15
+TopTitle.Parent = TopHeader
+
+local TopLine = Instance.new("Frame")
+TopLine.Size = UDim2.new(1, 0, 0, 1)
+TopLine.Position = UDim2.new(0, 0, 1, -1)
+TopLine.BackgroundColor3 = COLORS.Border
+TopLine.BorderSizePixel = 0
+TopLine.Parent = TopHeader
+
+local LeftBar = Instance.new("Frame")
+LeftBar.Size = UDim2.new(0, 52, 1, -34)
+LeftBar.Position = UDim2.new(0, 0, 0, 34)
+LeftBar.BackgroundColor3 = COLORS.Panel
+LeftBar.BorderSizePixel = 0
+LeftBar.Parent = MainWin
+
+local LeftLine = Instance.new("Frame")
+LeftLine.Size = UDim2.new(0, 1, 1, 0)
+LeftLine.Position = UDim2.new(1, -1, 0, 0)
+LeftLine.BackgroundColor3 = COLORS.Border
+LeftLine.BorderSizePixel = 0
+LeftLine.Parent = LeftBar
+
+local BodyArea = Instance.new("Frame")
+BodyArea.Size = UDim2.new(1, -52, 1, -34)
+BodyArea.Position = UDim2.new(0, 52, 0, 34)
+BodyArea.BackgroundColor3 = COLORS.BgDark
+BodyArea.BorderSizePixel = 0
+BodyArea.Parent = MainWin
+
+local SubTabs = Instance.new("Frame")
+SubTabs.Size = UDim2.new(1, -28, 0, 36)
+SubTabs.Position = UDim2.new(0, 14, 0, 10)
+SubTabs.BackgroundTransparency = 1
+SubTabs.Parent = BodyArea
+
+local ContentHolder = Instance.new("Frame")
+ContentHolder.Size = UDim2.new(1, -28, 1, -56)
+ContentHolder.Position = UDim2.new(0, 14, 0, 52)
+ContentHolder.BackgroundTransparency = 1
+ContentHolder.Parent = BodyArea
+
+local pages = {}
+local sideBtns = {}
+local subBtns = {}
+
+local function switchPage(name)
+    for pName, frame in pairs(pages) do
+        frame.Visible = (pName == name)
+    end
+    for sName, btn in pairs(sideBtns) do
+        local active = (sName == name)
+        btn.BackgroundColor3 = active and COLORS.Blue or COLORS.Card
+        btn.TextColor3 = active and COLORS.Text or COLORS.Muted
+    end
+    for tName, btn in pairs(subBtns) do
+        local active = (tName == name)
+        btn.TextColor3 = active and COLORS.Text or COLORS.Muted
+        local line = btn:FindFirstChild("Underline")
+        if line then line.Visible = active end
+    end
+end
+
+local function makeSideIcon(name, symbol, yPos)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, 32, 0, 32)
+    btn.Position = UDim2.new(0.5, -16, 0, yPos)
+    btn.BackgroundColor3 = COLORS.Card
+    btn.BorderSizePixel = 0
+    btn.Text = symbol
+    btn.TextColor3 = COLORS.Muted
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 14
+    btn.AutoButtonColor = false
+    btn.Parent = LeftBar
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+    sideBtns[name] = btn
+
+    local page = Instance.new("ScrollingFrame")
+    page.Size = UDim2.new(1, 0, 1, 0)
+    page.BackgroundTransparency = 1
+    page.BorderSizePixel = 0
+    page.ScrollBarThickness = 2
+    page.CanvasSize = UDim2.new(0, 0, 0, 0)
+    page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    page.Visible = false
+    page.Parent = ContentHolder
+
+    local layout = Instance.new("UIListLayout")
+    layout.Padding = UDim.new(0, 8)
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Parent = page
+    pages[name] = page
+
+    btn.MouseButton1Click:Connect(function()
+        if unloaded then return end
+        switchPage(name)
+    end)
+    return page
+end
+
+local function makeSubTab(name, xPos)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, 130, 1, 0)
+    btn.Position = UDim2.new(0, xPos, 0, 0)
+    btn.BackgroundTransparency = 1
+    btn.BorderSizePixel = 0
+    btn.Text = name
+    btn.TextColor3 = COLORS.Muted
+    btn.Font = Enum.Font.GothamSemibold
+    btn.TextSize = 12
+    btn.AutoButtonColor = false
+    btn.Parent = SubTabs
+
+    local underline = Instance.new("Frame")
+    underline.Name = "Underline"
+    underline.Size = UDim2.new(1, -10, 0, 2)
+    underline.Position = UDim2.new(0, 5, 1, -2)
+    underline.BackgroundColor3 = COLORS.BlueBright
+    underline.BorderSizePixel = 0
+    underline.Visible = false
+    underline.Parent = btn
+
+    subBtns[name] = btn
+    btn.MouseButton1Click:Connect(function()
+        if unloaded then return end
+        switchPage(name)
+    end)
+end
+
+local pAim = makeSideIcon("Aim", "◎", 12)
+local pEsp = makeSideIcon("ESP", "◈", 54)
+local pMisc = makeSideIcon("Misc", "⚙", 96)
+local pDiscord = makeSideIcon("Discord", "D", 138)
+
+makeSubTab("Aim", 0)
+makeSubTab("ESP", 136)
+makeSubTab("Misc", 272)
+
+local function makeToggleRow(parent, text, initial, highlightBlue, order, cb)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 38)
+    row.BackgroundColor3 = highlightBlue and COLORS.Blue or COLORS.Card
+    row.BorderSizePixel = 0
+    row.LayoutOrder = order
+    row.Parent = parent
+    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+    local st = Instance.new("UIStroke", row)
+    st.Color = highlightBlue and COLORS.BlueBright or COLORS.Border
+    st.Thickness = 1
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -76, 1, 0)
+    lbl.Position = UDim2.new(0, 12, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = text
+    lbl.TextColor3 = COLORS.Text
+    lbl.Font = Enum.Font.GothamSemibold
+    lbl.TextSize = 12
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Parent = row
+
+    local sw = Instance.new("TextButton")
+    sw.Size = UDim2.new(0, 36, 0, 18)
+    sw.Position = UDim2.new(1, -48, 0.5, -9)
+    sw.BackgroundColor3 = initial and COLORS.Text or COLORS.Off
+    sw.BorderSizePixel = 0
+    sw.Text = ""
+    sw.AutoButtonColor = false
+    sw.Parent = row
+    Instance.new("UICorner", sw).CornerRadius = UDim.new(0, 4)
+
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.new(0, 12, 0, 12)
+    knob.Position = initial and UDim2.new(1, -15, 0.5, -6) or UDim2.new(0, 3, 0.5, -6)
+    knob.BackgroundColor3 = initial and COLORS.Blue or COLORS.Text
+    knob.BorderSizePixel = 0
+    knob.Parent = sw
+    Instance.new("UICorner", knob).CornerRadius = UDim.new(0, 3)
+
+    local active = initial
+    sw.MouseButton1Click:Connect(function()
+        if unloaded then return end
+        active = not active
+        sw.BackgroundColor3 = active and COLORS.Text or COLORS.Off
+        knob.Position = active and UDim2.new(1, -15, 0.5, -6) or UDim2.new(0, 3, 0.5, -6)
+        knob.BackgroundColor3 = active and COLORS.Blue or COLORS.Text
+        if cb then cb(active) end
+    end)
+end
+
+local function makeSliderRow(parent, title, minV, maxV, defV, fmt, order, cb)
+    local box = Instance.new("Frame")
+    box.Size = UDim2.new(1, 0, 0, 56)
+    box.BackgroundColor3 = COLORS.Card
+    box.BorderSizePixel = 0
+    box.LayoutOrder = order
+    box.Parent = parent
+    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
+    local st = Instance.new("UIStroke", box)
+    st.Color = COLORS.Border
+    st.Thickness = 1
+
+    local nameLbl = Instance.new("TextLabel")
+    nameLbl.Size = UDim2.new(0.6, 0, 0, 22)
+    nameLbl.Position = UDim2.new(0, 12, 0, 4)
+    nameLbl.BackgroundTransparency = 1
+    nameLbl.Text = title
+    nameLbl.TextColor3 = COLORS.Text
+    nameLbl.Font = Enum.Font.GothamSemibold
+    nameLbl.TextSize = 12
+    nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+    nameLbl.Parent = box
+
+    local valLbl = Instance.new("TextLabel")
+    valLbl.Size = UDim2.new(0.3, 0, 0, 22)
+    valLbl.Position = UDim2.new(0.7, -12, 0, 4)
+    valLbl.BackgroundTransparency = 1
+    valLbl.Text = string.format(fmt, defV)
+    valLbl.TextColor3 = COLORS.BlueBright
+    valLbl.Font = Enum.Font.GothamBold
+    valLbl.TextSize = 12
+    valLbl.TextXAlignment = Enum.TextXAlignment.Right
+    valLbl.Parent = box
+
+    local track = Instance.new("TextButton")
+    track.Size = UDim2.new(1, -24, 0, 4)
+    track.Position = UDim2.new(0, 12, 0, 36)
+    track.BackgroundColor3 = COLORS.Off
+    track.BorderSizePixel = 0
+    track.Text = ""
+    track.AutoButtonColor = false
+    track.Parent = box
+
+    local ratio = math.clamp((defV - minV) / (maxV - minV), 0, 1)
+    local fill = Instance.new("Frame")
+    fill.Size = UDim2.new(ratio, 0, 1, 0)
+    fill.BackgroundColor3 = COLORS.BlueBright
+    fill.BorderSizePixel = 0
+    fill.Parent = track
+
+    local thumb = Instance.new("Frame")
+    thumb.Size = UDim2.new(0, 10, 0, 10)
+    thumb.AnchorPoint = Vector2.new(0.5, 0.5)
+    thumb.Position = UDim2.new(ratio, 0, 0.5, 0)
+    thumb.BackgroundColor3 = COLORS.Text
+    thumb.BorderSizePixel = 0
+    thumb.Parent = track
+
+    local dragging = false
+    local function applyPos(inp)
+        local r = math.clamp((inp.Position.X - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
+        local v = minV + (maxV - minV) * r
+        fill.Size = UDim2.new(r, 0, 1, 0)
+        thumb.Position = UDim2.new(r, 0, 0.5, 0)
+        valLbl.Text = string.format(fmt, v)
+        if cb then cb(v) end
+    end
+
+    addConn(track.InputBegan:Connect(function(inp)
+        if unloaded then return end
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            applyPos(inp)
+        end
+    end))
+    addConn(UserInputService.InputChanged:Connect(function(inp)
+        if unloaded then return end
+        if dragging and inp.UserInputType == Enum.UserInputType.MouseMovement then
+            applyPos(inp)
+        end
+    end))
+    addConn(UserInputService.InputEnded:Connect(function(inp)
+        if unloaded then return end
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = false
+        end
+    end))
+end
+
+makeToggleRow(pAim, "ЖЁСТКИЙ АИМ (ЦЕПЛЯЕТ ЗА ПЕРСА)", true, true, 1, function(v)
+    state.aimEnabled = v
+end)
+makeToggleRow(pAim, "ЗАХВАТ ЦЕЛИ (LOCK ON)", true, false, 2, function(v)
+    state.lockTarget = v
+end)
+makeToggleRow(pAim, "РАБОТА ПО ПКМ (RMB)", true, false, 3, function(v)
+    state.aimHoldRmb = v
+end)
+makeToggleRow(pAim, "РИСОВАТЬ РАДИУС FOV", false, false, 4, function(v)
+    FovRing.Visible = v
+end)
+makeSliderRow(pAim, "РАДИУС FOV", 40, 500, 180, "%.0f", 5, function(v)
+    state.radius = v
+    FovRing.Size = UDim2.new(0, v * 2, 0, v * 2)
+end)
+makeSliderRow(pAim, "ЖЁСТКОСТЬ ЗАХВАТА (1.0 = МГНОВЕННО)", 0.1, 1.0, 1.0, "%.2f", 6, function(v)
+    state.smooth = v
+end)
+
+-- ===== ESP =====
+local espObjects = {}
+clearESP = function()
+    for _, item in pairs(espObjects) do
+        if item.hl then item.hl:Destroy() end
+        if item.tag then item.tag:Destroy() end
+    end
+    table.clear(espObjects)
+end
+
+local function attachESP(plr)
+    if unloaded or plr == localPlayer or not plr.Character then return end
+    if espObjects[plr] then
+        if espObjects[plr].hl then espObjects[plr].hl:Destroy() end
+        if espObjects[plr].tag then espObjects[plr].tag:Destroy() end
+    end
+    if not state.espEnabled then return end
+
+    local char = plr.Character
+    local hl = Instance.new("Highlight")
+    hl.Name = "SHINE_WH"
+    hl.FillColor = COLORS.BlueBright
+    hl.OutlineColor = COLORS.Text
+    hl.FillTransparency = 0.45
+    hl.OutlineTransparency = 0
+    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    hl.Adornee = char
+    hl.Parent = parentGui
+
+    local head = char:FindFirstChild("Head")
+    local tag
+    if head then
+        tag = Instance.new("BillboardGui")
+        tag.Name = "SHINE_TAG"
+        tag.Size = UDim2.new(0, 140, 0, 22)
+        tag.StudsOffset = Vector3.new(0, 2.5, 0)
+        tag.AlwaysOnTop = true
+        tag.Adornee = head
+        tag.Parent = parentGui
+
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(1, 0, 1, 0)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = plr.DisplayName
+        lbl.TextColor3 = COLORS.Text
+        lbl.TextStrokeTransparency = 0
+        lbl.Font = Enum.Font.GothamBold
+        lbl.TextSize = 12
+        lbl.Parent = tag
+    end
+
+    espObjects[plr] = {hl = hl, tag = tag}
+end
+
+local function refreshAllESP()
+    clearESP()
+    if unloaded or not state.espEnabled then return end
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= localPlayer then
+            attachESP(plr)
+        end
+    end
+end
+
+makeToggleRow(pEsp, "ВХ (WALLHACK / ПОДСВЕТКА ИГРОКОВ)", true, true, 1, function(v)
+    state.espEnabled = v
+    refreshAllESP()
+end)
+
+-- ===== MISC =====
+local bindRow = Instance.new("Frame")
+bindRow.Size = UDim2.new(1, 0, 0, 38)
+bindRow.BackgroundColor3 = COLORS.Card
+bindRow.BorderSizePixel = 0
+bindRow.LayoutOrder = 1
+bindRow.Parent = pMisc
+Instance.new("UICorner", bindRow).CornerRadius = UDim.new(0, 6)
+local bStroke = Instance.new("UIStroke", bindRow)
+bStroke.Color = COLORS.Border
+bStroke.Thickness = 1
+
+local bLbl = Instance.new("TextLabel")
+bLbl.Size = UDim2.new(0.6, 0, 1, 0)
+bLbl.Position = UDim2.new(0, 12, 0, 0)
+bLbl.BackgroundTransparency = 1
+bLbl.Text = "КЛАВИША МЕНЮ"
+bLbl.TextColor3 = COLORS.Text
+bLbl.Font = Enum.Font.GothamSemibold
+bLbl.TextSize = 12
+bLbl.TextXAlignment = Enum.TextXAlignment.Left
+bLbl.Parent = bindRow
+
+local bBtn = Instance.new("TextButton")
+bBtn.Size = UDim2.new(0, 80, 0, 24)
+bBtn.Position = UDim2.new(1, -92, 0.5, -12)
+bBtn.BackgroundColor3 = COLORS.Off
+bBtn.BorderSizePixel = 0
+bBtn.Text = "LEFTALT"
+bBtn.TextColor3 = COLORS.Text
+bBtn.Font = Enum.Font.GothamBold
+bBtn.TextSize = 11
+bBtn.Parent = bindRow
+Instance.new("UICorner", bBtn).CornerRadius = UDim.new(0, 4)
+
+bBtn.MouseButton1Click:Connect(function()
+    if unloaded then return end
+    state.waitingBind = true
+    bBtn.Text = "..."
+end)
+
+addConn(UserInputService.InputBegan:Connect(function(inp, gp)
+    if unloaded then return end
+    if state.waitingBind and inp.UserInputType == Enum.UserInputType.Keyboard then
+        state.menuKey = inp.KeyCode
+        state.waitingBind = false
+        bBtn.Text = string.upper(inp.KeyCode.Name)
+    elseif not gp and not state.waitingBind and inp.KeyCode == state.menuKey then
+        MainWin.Visible = not MainWin.Visible
+    end
+end))
+
+-- ===== DISCORD =====
+local discordCard = Instance.new("Frame")
+discordCard.Size = UDim2.new(1, 0, 0, 112)
+discordCard.BackgroundColor3 = COLORS.Card
+discordCard.BorderSizePixel = 0
+discordCard.LayoutOrder = 1
+discordCard.Parent = pDiscord
+Instance.new("UICorner", discordCard).CornerRadius = UDim.new(0, 7)
+local discordStroke = Instance.new("UIStroke", discordCard)
+discordStroke.Color = COLORS.Border
+discordStroke.Thickness = 1
+
+local discordTitle = Instance.new("TextLabel")
+discordTitle.Size = UDim2.new(1, -24, 0, 24)
+discordTitle.Position = UDim2.new(0, 12, 0, 10)
+discordTitle.BackgroundTransparency = 1
+discordTitle.Text = "SHINE COMMUNITY"
+discordTitle.TextColor3 = COLORS.Text
+discordTitle.Font = Enum.Font.GothamBold
+discordTitle.TextSize = 14
+discordTitle.TextXAlignment = Enum.TextXAlignment.Left
+discordTitle.Parent = discordCard
+
+local discordLink = Instance.new("TextLabel")
+discordLink.Size = UDim2.new(1, -24, 0, 20)
+discordLink.Position = UDim2.new(0, 12, 0, 37)
+discordLink.BackgroundTransparency = 1
+discordLink.Text = "discord.gg/Y8vExTwwQ"
+discordLink.TextColor3 = COLORS.BlueBright
+discordLink.Font = Enum.Font.RobotoMono
+discordLink.TextSize = 13
+discordLink.TextXAlignment = Enum.TextXAlignment.Left
+discordLink.Parent = discordCard
+
+local copyDiscord = Instance.new("TextButton")
+copyDiscord.Size = UDim2.new(0, 142, 0, 28)
+copyDiscord.Position = UDim2.new(0, 12, 0, 70)
+copyDiscord.BackgroundColor3 = COLORS.Blue
+copyDiscord.BorderSizePixel = 0
+copyDiscord.Text = "СКОПИРОВАТЬ ССЫЛКУ"
+copyDiscord.TextColor3 = COLORS.Text
+copyDiscord.Font = Enum.Font.GothamBold
+copyDiscord.TextSize = 10
+copyDiscord.AutoButtonColor = false
+copyDiscord.Parent = discordCard
+Instance.new("UICorner", copyDiscord).CornerRadius = UDim.new(0, 5)
+copyDiscord.MouseButton1Click:Connect(function()
+    if unloaded then return end
+    local link = "https://discord.gg/Y8vExTwwQ"
+    local copied = false
+    if typeof(setclipboard) == "function" then
+        copied = pcall(setclipboard, link)
+    elseif typeof(toclipboard) == "function" then
+        copied = pcall(toclipboard, link)
+    end
+    copyDiscord.Text = copied and "СКОПИРОВАНО!" or "БУФЕР НЕДОСТУПЕН"
+    TweenService:Create(copyDiscord, TweenInfo.new(0.18), {
+        BackgroundColor3 = copied and Color3.fromRGB(28, 145, 88) or COLORS.Off
+    }):Play()
+    task.delay(1.5, function()
+        if copyDiscord and copyDiscord.Parent then
+            copyDiscord.Text = "СКОПИРОВАТЬ ССЫЛКУ"
+            copyDiscord.BackgroundColor3 = COLORS.Blue
+        end
+    end)
+end)
+
+local unloadBtn = Instance.new("TextButton")
+unloadBtn.Size = UDim2.new(1, 0, 0, 38)
+unloadBtn.BackgroundColor3 = Color3.fromRGB(92, 28, 36)
+unloadBtn.BorderSizePixel = 0
+unloadBtn.Text = "ЗАВЕРШИТЬ SHINE"
+unloadBtn.TextColor3 = COLORS.Text
+unloadBtn.Font = Enum.Font.GothamBold
+unloadBtn.TextSize = 12
+unloadBtn.LayoutOrder = 2
+unloadBtn.AutoButtonColor = false
+unloadBtn.Parent = pMisc
+Instance.new("UICorner", unloadBtn).CornerRadius = UDim.new(0, 6)
+unloadBtn.MouseButton1Click:Connect(function()
+    if unloaded then return end
+    MainWin.Visible = false
+    unloadShine()
+    task.defer(function()
+        playTerminalSequence("Был рад встрече!", 3.2, function()
+            if TerminalGui and TerminalGui.Parent then
+                TerminalGui:Destroy()
+            end
+        end)
+    end)
+end)
+
+-- ===== AIM LOGIC =====
+local currentLockedPart = nil
+
+local function isValidTarget(part)
+    if not part or not part.Parent then return false end
+    local char = part.Parent
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum or hum.Health <= 0 then return false end
+    local pos, onScreen = camera:WorldToViewportPoint(part.Position)
+    if not onScreen then return false end
+    local center = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
+    local dist = (Vector2.new(pos.X, pos.Y) - center).Magnitude
+    return dist <= state.radius
+end
+
+local function findBestTarget()
+    local center = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
+    local bestPart = nil
+    local bestDist = state.radius
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= localPlayer and plr.Character then
+            local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+            local targetPart = plr.Character:FindFirstChild(state.bone) or plr.Character:FindFirstChild("HumanoidRootPart")
+            if hum and hum.Health > 0 and targetPart then
+                local pos, onScreen = camera:WorldToViewportPoint(targetPart.Position)
+                if onScreen then
+                    local d = (Vector2.new(pos.X, pos.Y) - center).Magnitude
+                    if d <= bestDist then
+                        bestDist = d
+                        bestPart = targetPart
+                    end
+                end
+            end
+        end
+    end
+
+    return bestPart
+end
+
+addConn(RunService.RenderStepped:Connect(function()
+    if unloaded then return end
+    if not localPlayer.Character then
+        currentLockedPart = nil
+        return
+    end
+
+    local holdingAim = (not state.aimHoldRmb) or UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+
+    if state.aimEnabled and holdingAim then
+        if state.lockTarget and isValidTarget(currentLockedPart) then
+            -- держимся за уже захваченного
+        else
+            currentLockedPart = findBestTarget()
+        end
+
+        if currentLockedPart then
+            local goal = CFrame.lookAt(camera.CFrame.Position, currentLockedPart.Position)
+            camera.CFrame = camera.CFrame:Lerp(goal, math.clamp(state.smooth, 0.05, 1))
+        end
+    else
+        currentLockedPart = nil
+    end
+end))
+
+-- ===== PLAYER HOOKS =====
+local function hookPlayer(plr)
+    if unloaded or plr == localPlayer then return end
+    addConn(plr.CharacterAdded:Connect(function()
+        task.wait(0.25)
+        if not unloaded and state.espEnabled then
+            attachESP(plr)
+        end
+    end))
+end
+
+for _, plr in ipairs(Players:GetPlayers()) do
+    hookPlayer(plr)
+end
+addConn(Players.PlayerAdded:Connect(hookPlayer))
+addConn(Players.PlayerRemoving:Connect(function(plr)
+    if espObjects[plr] then
+        if espObjects[plr].hl then espObjects[plr].hl:Destroy() end
+        if espObjects[plr].tag then espObjects[plr].tag:Destroy() end
+        espObjects[plr] = nil
+    end
+end))
+
+switchPage("Aim")
+refreshAllESP()
+
+-- ===== STARTUP =====
+MainWin.Visible = false
+task.defer(function()
+    playTerminalSequence("Вас приветствует shine!", 4.2, function()
+        if not unloaded and ScreenGui and ScreenGui.Parent then
+            MainWin.Visible = true
+        end
+    end)
+end)
