@@ -18,6 +18,7 @@ local state = {
     menuKey = Enum.KeyCode.LeftAlt,
     waitingBind = false,
     espColor = Color3.fromRGB(34, 108, 255),
+    fovColor = Color3.fromRGB(34, 108, 255),
     theme = "Midnight Blue",
     minimized = false,
     fullscreen = false
@@ -140,6 +141,7 @@ terminalGui.Parent = TerminalGui
 local terminalRows = {}
 local terminalChars = "0123456789ABCDEFabcdef_-/\\[]{}<>#%$@!"
 local terminalFiles = {"shine_blade.sys", "mouse_parry.dll", "safe_overlay.bin", "core_module.dat", "render_cache.tmp", "input_hook.sys", "client_node.exe", "memory_0x7FA2.log", "shader_pack.idx", "network_route.cfg"}
+local ROW_STEP = 23
 local function terminalRandomLine()
     local stamp = string.format("[%02d:%02d:%02d]", math.random(0, 23), math.random(0, 59), math.random(0, 59))
     local hex = string.format("0x%04X", math.random(0, 65535))
@@ -156,7 +158,7 @@ end
 for i = 1, 72 do
     local line = Instance.new("TextLabel")
     line.Size = UDim2.new(1, -8, 0, 22)
-    line.Position = UDim2.new(0, 4, 0, (i - 1) * 23)
+    line.Position = UDim2.new(0, 4, 0, (i - 1) * ROW_STEP)
     line.BackgroundTransparency = 1
     line.Text = terminalRandomLine()
     line.TextColor3 = Color3.fromRGB(34, 108, 255)
@@ -166,14 +168,6 @@ for i = 1, 72 do
     line.TextXAlignment = Enum.TextXAlignment.Left
     line.TextYAlignment = Enum.TextYAlignment.Center
     line.ZIndex = 101
-    local g = Instance.new("UIGradient")
-    g.Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0.48),
-        NumberSequenceKeypoint.new(0.08, 0.08),
-        NumberSequenceKeypoint.new(0.88, 0.08),
-        NumberSequenceKeypoint.new(1, 0.5)
-    })
-    g.Parent = line
     line.Parent = terminalGui
     terminalRows[i] = line
 end
@@ -225,7 +219,7 @@ local function playTerminalSequence(message, duration, onComplete)
     terminalTitle.Text = ""
     resetTerminalVisuals()
     for i, row in ipairs(terminalRows) do
-        row.Position = UDim2.new(0, 4, 0, (i - 1) * 23)
+        row.Position = UDim2.new(0, 4, 0, (i - 1) * ROW_STEP)
         row.TextTransparency = 0.08 + math.random() * 0.22
         row.Text = terminalRandomLine()
     end
@@ -238,14 +232,23 @@ local function playTerminalSequence(message, duration, onComplete)
             local dt = math.min(now - lastUpdate, 0.05)
             lastUpdate = now
             local h = terminalGui.AbsoluteSize.Y
+            local speed = 900
             for _, row in ipairs(terminalRows) do
-                local y = row.Position.Y.Offset + math.floor(900 * dt)
-                if y > h then
-                    y = -24
+                local y = row.Position.Y.Offset + speed * dt
+                row.Position = UDim2.new(0, 9, 0, y)
+            end
+            for _, row in ipairs(terminalRows) do
+                if row.Position.Y.Offset > h then
+                    local minY = math.huge
+                    for _, other in ipairs(terminalRows) do
+                        if other ~= row and other.Position.Y.Offset < minY then
+                            minY = other.Position.Y.Offset
+                        end
+                    end
+                    row.Position = UDim2.new(0, 9, 0, minY - ROW_STEP)
                     row.Text = terminalRandomLine()
                     row.TextTransparency = 0.08 + math.random() * 0.22
                 end
-                row.Position = UDim2.new(0, 9, 0, y)
             end
             task.wait(0.016)
         end
@@ -280,7 +283,7 @@ local function playTerminalSequence(message, duration, onComplete)
     if onComplete then onComplete() end
 end
 
--- ===== FOV (фиксированный синий) =====
+-- ===== FOV =====
 local FovRing = Instance.new("Frame")
 FovRing.AnchorPoint = Vector2.new(0.5, 0.5)
 FovRing.Position = UDim2.new(0.5, 0, 0.5, 0)
@@ -290,7 +293,7 @@ FovRing.Visible = false
 FovRing.Parent = ScreenGui
 Instance.new("UICorner", FovRing).CornerRadius = UDim.new(1, 0)
 local fovStroke = Instance.new("UIStroke", FovRing)
-fovStroke.Color = Color3.fromRGB(34, 108, 255)
+fovStroke.Color = state.fovColor
 fovStroke.Thickness = 1.5
 fovStroke.Transparency = 0.2
 
@@ -897,6 +900,10 @@ makeSliderRow(pAim, "РАДИУС FOV", 40, 500, 180, "%.0f", 6, function(v)
     FovRing.Size = UDim2.new(0, v * 2, 0, v * 2)
 end)
 makeSliderRow(pAim, "ЖЁСТКОСТЬ ЗАХВАТА (1.0 = МГНОВЕННО)", 0.1, 1.0, 1.0, "%.2f", 7, function(v) state.smooth = v end)
+makeColorPicker(pAim, "ЦВЕТ FOV", function() return state.fovColor end, function(c)
+    state.fovColor = c
+    fovStroke.Color = c
+end, 8)
 
 makeToggleRow(pEsp, "ВХ (WALLHACK / ПОДСВЕТКА ИГРОКОВ)", true, true, 1, function(v)
     state.espEnabled = v
@@ -906,6 +913,30 @@ makeColorPicker(pEsp, "ЦВЕТ ESP", function() return state.espColor end, func
     state.espColor = c
     if refreshAllESP then refreshAllESP() end
 end, 2)
+
+local espOffBtn = Instance.new("TextButton")
+espOffBtn.Size = UDim2.new(1, 0, 0, 38)
+espOffBtn.BackgroundColor3 = Color3.fromRGB(92, 28, 36)
+espOffBtn.BorderSizePixel = 0
+espOffBtn.Text = "ОТКЛЮЧИТЬ ESP"
+espOffBtn.TextColor3 = COLORS.Text
+espOffBtn.Font = Enum.Font.GothamBold
+espOffBtn.TextSize = 12
+espOffBtn.LayoutOrder = 3
+espOffBtn.AutoButtonColor = false
+espOffBtn.Parent = pEsp
+Instance.new("UICorner", espOffBtn).CornerRadius = UDim.new(0, 6)
+espOffBtn.MouseButton1Click:Connect(function()
+    if unloaded then return end
+    state.espEnabled = false
+    if refreshAllESP then refreshAllESP() end
+    espOffBtn.Text = "ESP ОТКЛЮЧЁН"
+    task.delay(1.2, function()
+        if espOffBtn and espOffBtn.Parent then
+            espOffBtn.Text = "ОТКЛЮЧИТЬ ESP"
+        end
+    end)
+end)
 
 local bindRow = Instance.new("Frame")
 bindRow.Size = UDim2.new(1, 0, 0, 38)
@@ -1016,23 +1047,6 @@ for i, tName in ipairs({"Midnight Blue", "Crimson Ascension", "Emerald Matrix", 
             b.BackgroundColor3 = COLORS.Card
             b.TextColor3 = COLORS.Text
         end
-        for _, p in pairs(pages) do
-            for _, obj in ipairs(p:GetDescendants()) do
-                if obj:IsA("Frame") and obj:FindFirstChildOfClass("UIStroke") then
-                    if obj.BackgroundColor3 ~= COLORS.Accent then
-                        obj.BackgroundColor3 = COLORS.Card
-                    end
-                    obj:FindFirstChildOfClass("UIStroke").Color = COLORS.Border
-                elseif obj:IsA("TextLabel") then
-                    obj.TextColor3 = COLORS.Text
-                elseif obj:IsA("TextButton") and obj.Parent ~= LeftBar then
-                    if obj.BackgroundColor3 ~= COLORS.Accent then
-                        obj.BackgroundColor3 = COLORS.Off
-                    end
-                    obj.TextColor3 = COLORS.Text
-                end
-            end
-        end
         for _, b in pairs(sideBtns) do
             if b.BackgroundColor3 ~= COLORS.Accent then
                 b.BackgroundColor3 = COLORS.Card
@@ -1043,6 +1057,50 @@ for i, tName in ipairs({"Midnight Blue", "Crimson Ascension", "Emerald Matrix", 
             b.TextColor3 = COLORS.Muted
             local line = b:FindFirstChild("Underline")
             if line then line.BackgroundColor3 = COLORS.AccentBright end
+        end
+        for _, p in pairs(pages) do
+            for _, obj in ipairs(p:GetDescendants()) do
+                if obj:IsA("Frame") then
+                    local stroke = obj:FindFirstChildOfClass("UIStroke")
+                    if stroke then
+                        if obj.BackgroundColor3 ~= COLORS.Accent then
+                            obj.BackgroundColor3 = COLORS.Card
+                        end
+                        stroke.Color = COLORS.Border
+                    else
+                        if obj.BackgroundColor3 == COLORS.AccentBright then
+                            obj.BackgroundColor3 = COLORS.AccentBright
+                        elseif obj.BackgroundColor3 == COLORS.Text then
+                            obj.BackgroundColor3 = COLORS.Text
+                        elseif obj.BackgroundColor3 == COLORS.Off then
+                            obj.BackgroundColor3 = COLORS.Off
+                        elseif obj.BackgroundColor3 == COLORS.Accent then
+                            obj.BackgroundColor3 = COLORS.Accent
+                        end
+                    end
+                elseif obj:IsA("TextLabel") then
+                    if obj.TextColor3 == COLORS.AccentBright then
+                        obj.TextColor3 = COLORS.AccentBright
+                    elseif obj.TextColor3 == COLORS.Muted then
+                        obj.TextColor3 = COLORS.Muted
+                    else
+                        obj.TextColor3 = COLORS.Text
+                    end
+                elseif obj:IsA("TextButton") then
+                    if obj.BackgroundColor3 == COLORS.Text then
+                        obj.BackgroundColor3 = COLORS.Text
+                    elseif obj.BackgroundColor3 == COLORS.Off then
+                        obj.BackgroundColor3 = COLORS.Off
+                    elseif obj.BackgroundColor3 == COLORS.Accent then
+                        obj.BackgroundColor3 = COLORS.Accent
+                    elseif obj.BackgroundColor3 == Color3.fromRGB(92, 28, 36) then
+                        -- unload / esp-off — не трогаем
+                    else
+                        obj.BackgroundColor3 = COLORS.Off
+                    end
+                    obj.TextColor3 = COLORS.Text
+                end
+            end
         end
     end)
 end
@@ -1136,8 +1194,15 @@ clearESP = function()
     table.clear(espObjects)
 end
 
+local function isTeammate(plr)
+    local myTeam = localPlayer.Team
+    if not myTeam then return false end
+    return plr.Team == myTeam
+end
+
 local function attachESP(plr)
     if unloaded or plr == localPlayer or not plr.Character then return end
+    if isTeammate(plr) then return end
     if espObjects[plr] then
         if espObjects[plr].hl then espObjects[plr].hl:Destroy() end
         if espObjects[plr].tag then espObjects[plr].tag:Destroy() end
@@ -1181,7 +1246,9 @@ refreshAllESP = function()
     clearESP()
     if unloaded or not state.espEnabled then return end
     for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= localPlayer then attachESP(plr) end
+        if plr ~= localPlayer and not isTeammate(plr) then
+            attachESP(plr)
+        end
     end
 end
 
@@ -1248,7 +1315,24 @@ local function hookPlayer(plr)
     if unloaded or plr == localPlayer then return end
     addConn(plr.CharacterAdded:Connect(function()
         task.wait(0.25)
-        if not unloaded and state.espEnabled then attachESP(plr) end
+        if unloaded then return end
+        if state.espEnabled and not isTeammate(plr) then
+            attachESP(plr)
+        elseif espObjects[plr] then
+            if espObjects[plr].hl then espObjects[plr].hl:Destroy() end
+            if espObjects[plr].tag then espObjects[plr].tag:Destroy() end
+            espObjects[plr] = nil
+        end
+    end))
+    addConn(plr:GetPropertyChangedSignal("Team"):Connect(function()
+        if unloaded then return end
+        if state.espEnabled and not isTeammate(plr) then
+            attachESP(plr)
+        elseif espObjects[plr] then
+            if espObjects[plr].hl then espObjects[plr].hl:Destroy() end
+            if espObjects[plr].tag then espObjects[plr].tag:Destroy() end
+            espObjects[plr] = nil
+        end
     end))
 end
 
@@ -1260,6 +1344,10 @@ addConn(Players.PlayerRemoving:Connect(function(plr)
         if espObjects[plr].tag then espObjects[plr].tag:Destroy() end
         espObjects[plr] = nil
     end
+end))
+
+addConn(localPlayer:GetPropertyChangedSignal("Team"):Connect(function()
+    if not unloaded and state.espEnabled then refreshAllESP() end
 end))
 
 switchPage("Aim")
