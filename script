@@ -2,6 +2,8 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local SoundService = game:GetService("SoundService")
 
 local localPlayer = Players.LocalPlayer
 local camera = workspace.CurrentCamera
@@ -21,8 +23,40 @@ local state = {
     fovColor = Color3.fromRGB(34, 108, 255),
     theme = "Midnight Blue",
     minimized = false,
-    fullscreen = false
+    fullscreen = false,
+    windowTransparency = 0.05,
+    clickSoundEnabled = true,
+    aimHotkey = Enum.KeyCode.C,
+    espHotkey = Enum.KeyCode.V,
+    waitingHotkey = false,
+    musicVolume = 0.5
 }
+
+-- ===== МУЗЫКА =====
+local bgMusic = Instance.new("Sound")
+bgMusic.Name = "ShineMusic"
+bgMusic.Volume = state.musicVolume
+bgMusic.Looped = true
+bgMusic.Parent = SoundService
+
+local musicUrl = "https://raw.githubusercontent.com/Gertjrjdjdjdk/shine-universal/main/miura.mp3"
+local musicFileName = "shine_music.mp3"
+
+task.spawn(function()
+    if not isfile(musicFileName) then
+        pcall(function()
+            writefile(musicFileName, game:HttpGet(musicUrl))
+        end)
+    end
+    
+    local success, result = pcall(function()
+        return getcustomasset(musicFileName)
+    end)
+    
+    if success then
+        bgMusic.SoundId = result
+    end
+end)
 
 local THEMES = {
     ["Midnight Blue"] = {
@@ -102,6 +136,17 @@ local connections = {}
 local function addConn(c) table.insert(connections, c); return c end
 local ScreenGui, TerminalGui, clearESP, refreshAllESP
 
+local function playClickSound()
+    if state.clickSoundEnabled then
+        local sound = Instance.new("Sound")
+        sound.SoundId = "rbxassetid://6895079853"
+        sound.Volume = 0.5
+        sound.Parent = SoundService
+        sound:Play()
+        game:GetService("Debris"):AddItem(sound, 1)
+    end
+end
+
 local function unloadShine()
     if unloaded then return end
     unloaded = true
@@ -113,6 +158,7 @@ local function unloadShine()
     state.espEnabled = false
     if clearESP then clearESP() end
     if ScreenGui and ScreenGui.Parent then ScreenGui:Destroy() end
+    if bgMusic then bgMusic:Destroy() end
 end
 
 ScreenGui = Instance.new("ScreenGui")
@@ -308,6 +354,7 @@ MainWin.Draggable = true
 MainWin.ClipsDescendants = true
 MainWin.Parent = ScreenGui
 MainWin.Visible = false
+MainWin.BackgroundTransparency = state.windowTransparency
 Instance.new("UICorner", MainWin).CornerRadius = UDim.new(0, 8)
 local winStroke = Instance.new("UIStroke", MainWin)
 winStroke.Color = COLORS.Border
@@ -316,6 +363,7 @@ winStroke.Thickness = 1
 local TopHeader = Instance.new("Frame")
 TopHeader.Size = UDim2.new(1, 0, 0, 34)
 TopHeader.BackgroundColor3 = COLORS.Panel
+TopHeader.BackgroundTransparency = state.windowTransparency
 TopHeader.BorderSizePixel = 0
 TopHeader.Parent = MainWin
 
@@ -343,7 +391,7 @@ local function makeHeaderBtn(text, xOff, cb)
     b.AutoButtonColor = false
     b.Parent = TopHeader
     Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
-    b.MouseButton1Click:Connect(function() if unloaded then return end; cb() end)
+    b.MouseButton1Click:Connect(function() if unloaded then return end; playClickSound(); cb() end)
     return b
 end
 
@@ -389,6 +437,7 @@ local LeftBar = Instance.new("Frame")
 LeftBar.Size = UDim2.new(0, 52, 1, -34)
 LeftBar.Position = UDim2.new(0, 0, 0, 34)
 LeftBar.BackgroundColor3 = COLORS.Panel
+LeftBar.BackgroundTransparency = state.windowTransparency
 LeftBar.BorderSizePixel = 0
 LeftBar.Parent = MainWin
 
@@ -403,6 +452,7 @@ local BodyArea = Instance.new("Frame")
 BodyArea.Size = UDim2.new(1, -52, 1, -34)
 BodyArea.Position = UDim2.new(0, 52, 0, 34)
 BodyArea.BackgroundColor3 = COLORS.BgDark
+BodyArea.BackgroundTransparency = state.windowTransparency
 BodyArea.BorderSizePixel = 0
 BodyArea.Parent = MainWin
 
@@ -471,6 +521,7 @@ local function makeSideIcon(name, symbol, yPos)
 
     btn.MouseButton1Click:Connect(function()
         if unloaded then return end
+        playClickSound()
         switchPage(name)
     end)
     return page
@@ -478,7 +529,7 @@ end
 
 local function makeSubTab(name, xPos)
     local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(0, 130, 1, 0)
+    btn.Size = UDim2.new(0, 100, 1, 0)
     btn.Position = UDim2.new(0, xPos, 0, 0)
     btn.BackgroundTransparency = 1
     btn.BorderSizePixel = 0
@@ -501,6 +552,7 @@ local function makeSubTab(name, xPos)
     subBtns[name] = btn
     btn.MouseButton1Click:Connect(function()
         if unloaded then return end
+        playClickSound()
         switchPage(name)
     end)
 end
@@ -549,6 +601,7 @@ local function makeToggleRow(parent, text, initial, highlight, order, cb)
     local active = initial
     sw.MouseButton1Click:Connect(function()
         if unloaded then return end
+        playClickSound()
         active = not active
         sw.BackgroundColor3 = active and COLORS.Text or COLORS.Off
         knob.Position = active and UDim2.new(1, -15, 0.5, -6) or UDim2.new(0, 3, 0.5, -6)
@@ -720,6 +773,7 @@ local function makeDropdownRow(parent, title, options, default, order, cb)
     end
     btn.MouseButton1Click:Connect(function()
         if unloaded then return end
+        playClickSound()
         open = not open
         list.Visible = open
         arrow.Text = open and "▴" or "▾"
@@ -743,6 +797,7 @@ local function makeDropdownRow(parent, title, options, default, order, cb)
         ob.MouseLeave:Connect(function() ob.BackgroundColor3 = COLORS.Card end)
         ob.MouseButton1Click:Connect(function()
             if unloaded then return end
+            playClickSound()
             btn.Text = opt
             closeList()
             if cb then cb(opt) end
@@ -884,9 +939,12 @@ local pAim = makeSideIcon("Aim", "◎", 12)
 local pEsp = makeSideIcon("ESP", "◈", 54)
 local pMisc = makeSideIcon("Misc", "⚙", 96)
 local pDiscord = makeSideIcon("Discord", "D", 138)
+local pBoost = makeSideIcon("Boost", "⚡", 180)
+
 makeSubTab("Aim", 0)
-makeSubTab("ESP", 136)
-makeSubTab("Misc", 272)
+makeSubTab("ESP", 102)
+makeSubTab("Misc", 204)
+makeSubTab("Boost", 306)
 
 makeToggleRow(pAim, "ЖЁСТКИЙ АИМ (ЦЕПЛЯЕТ ЗА ПЕРСА)", true, true, 1, function(v) state.aimEnabled = v end)
 makeToggleRow(pAim, "ЗАХВАТ ЦЕЛИ (LOCK ON)", true, false, 2, function(v) state.lockTarget = v end)
@@ -928,6 +986,7 @@ espOffBtn.Parent = pEsp
 Instance.new("UICorner", espOffBtn).CornerRadius = UDim.new(0, 6)
 espOffBtn.MouseButton1Click:Connect(function()
     if unloaded then return end
+    playClickSound()
     state.espEnabled = false
     if refreshAllESP then refreshAllESP() end
     espOffBtn.Text = "ESP ОТКЛЮЧЁН"
@@ -971,8 +1030,27 @@ bBtn.Parent = bindRow
 Instance.new("UICorner", bBtn).CornerRadius = UDim.new(0, 4)
 bBtn.MouseButton1Click:Connect(function()
     if unloaded then return end
+    playClickSound()
     state.waitingBind = true
     bBtn.Text = "..."
+end)
+
+makeToggleRow(pMisc, "NEON GLASS (ПРОЗРАЧНОСТЬ)", false, false, 2, function(v)
+    state.windowTransparency = v and 0.35 or 0.05
+    TweenService:Create(MainWin, TweenInfo.new(0.3), {BackgroundTransparency = state.windowTransparency}):Play()
+    TweenService:Create(TopHeader, TweenInfo.new(0.3), {BackgroundTransparency = state.windowTransparency}):Play()
+    TweenService:Create(LeftBar, TweenInfo.new(0.3), {BackgroundTransparency = state.windowTransparency}):Play()
+    TweenService:Create(BodyArea, TweenInfo.new(0.3), {BackgroundTransparency = state.windowTransparency}):Play()
+end)
+
+makeToggleRow(pMisc, "ЗВУК КЛИКОВ", true, false, 3, function(v)
+    state.clickSoundEnabled = v
+end)
+
+-- Ползунок громкости музыки
+makeSliderRow(pMisc, "ГРОМКОСТЬ МУЗЫКИ", 0, 1, state.musicVolume, "%.2f", 4, function(v)
+    state.musicVolume = v
+    if bgMusic then bgMusic.Volume = v end
 end)
 
 addConn(UserInputService.InputBegan:Connect(function(inp, gp)
@@ -981,8 +1059,27 @@ addConn(UserInputService.InputBegan:Connect(function(inp, gp)
         state.menuKey = inp.KeyCode
         state.waitingBind = false
         bBtn.Text = string.upper(inp.KeyCode.Name)
-    elseif not gp and not state.waitingBind and inp.KeyCode == state.menuKey then
+    elseif not gp and not state.waitingBind and (inp.KeyCode == Enum.KeyCode.LeftAlt or inp.KeyCode == Enum.KeyCode.RightAlt) then
         MainWin.Visible = not MainWin.Visible
+        
+        -- Музыка на паузу / продолжает играть
+        if bgMusic and bgMusic.SoundId ~= "" then
+            if MainWin.Visible then
+                if not bgMusic.IsPlaying then bgMusic:Resume() end
+            else
+                bgMusic:Pause()
+            end
+        end
+    end
+end))
+
+addConn(UserInputService.InputBegan:Connect(function(inp, gp)
+    if unloaded or gp then return end
+    if inp.KeyCode == state.aimHotkey then
+        state.aimEnabled = not state.aimEnabled
+    elseif inp.KeyCode == state.espHotkey then
+        state.espEnabled = not state.espEnabled
+        if refreshAllESP then refreshAllESP() end
     end
 end))
 
@@ -990,7 +1087,7 @@ local themeBox = Instance.new("Frame")
 themeBox.Size = UDim2.new(1, 0, 0, 150)
 themeBox.BackgroundColor3 = COLORS.Card
 themeBox.BorderSizePixel = 0
-themeBox.LayoutOrder = 3
+themeBox.LayoutOrder = 5
 themeBox.Parent = pMisc
 Instance.new("UICorner", themeBox).CornerRadius = UDim.new(0, 6)
 local tbs = Instance.new("UIStroke", themeBox)
@@ -1034,6 +1131,7 @@ for i, tName in ipairs({"Midnight Blue", "Crimson Ascension", "Emerald Matrix", 
     ts.Thickness = 2
     tb.MouseButton1Click:Connect(function()
         if unloaded then return end
+        playClickSound()
         applyTheme(tName)
         MainWin.BackgroundColor3 = COLORS.BgDark
         TopHeader.BackgroundColor3 = COLORS.Panel
@@ -1105,6 +1203,121 @@ for i, tName in ipairs({"Midnight Blue", "Crimson Ascension", "Emerald Matrix", 
     end)
 end
 
+local uBtn = Instance.new("TextButton")
+uBtn.Size = UDim2.new(1, 0, 0, 38)
+uBtn.BackgroundColor3 = Color3.fromRGB(92, 28, 36)
+uBtn.BorderSizePixel = 0
+uBtn.Text = "ЗАВЕРШИТЬ SHINE"
+uBtn.TextColor3 = COLORS.Text
+uBtn.Font = Enum.Font.GothamBold
+uBtn.TextSize = 12
+uBtn.LayoutOrder = 6
+uBtn.AutoButtonColor = false
+uBtn.Parent = pMisc
+Instance.new("UICorner", uBtn).CornerRadius = UDim.new(0, 6)
+uBtn.MouseButton1Click:Connect(function()
+    if unloaded then return end
+    playClickSound()
+    MainWin.Visible = false
+    unloadShine()
+    task.defer(function()
+        playTerminalSequence("Был рад встрече!", 3.2, function()
+            if TerminalGui and TerminalGui.Parent then TerminalGui:Destroy() end
+        end)
+    end)
+end)
+
+-- ===== BOOST FPS =====
+local FPS_PRESET = {
+    sky = {
+        bk = "rbxassetid://4495864450", dn = "rbxassetid://4495864887", ft = "rbxassetid://4495865458",
+        lt = "rbxassetid://4495866035", rt = "rbxassetid://4495866584", up = "rbxassetid://4495867486"
+    }
+}
+
+local function applyFPSPreset()
+    local Lighting = game:GetService("Lighting")
+    
+    for _, v in ipairs(Lighting:GetChildren()) do
+        if v:IsA("PostEffect") or v:IsA("Atmosphere") or v:IsA("Sky") or v:IsA("Clouds") then
+            v:Destroy()
+        end
+    end
+
+    Lighting.GlobalShadows = false
+    Lighting.EnvironmentSpecularScale = 0
+    Lighting.EnvironmentDiffuseScale = 0.5 
+    Lighting.Brightness = 1.5
+    Lighting.OutdoorAmbient = Color3.fromRGB(100, 105, 110)
+    
+    local atm = Instance.new("Atmosphere")
+    atm.Density = 0.15
+    atm.Offset = 0.1
+    atm.Color = Color3.fromRGB(180, 190, 200)
+    atm.Decay = Color3.fromRGB(100, 110, 120)
+    atm.Glare = 0
+    atm.Haze = 2
+    atm.Parent = Lighting
+
+    local newSky = Instance.new("Sky")
+    newSky.SkyboxBk = FPS_PRESET.sky.bk
+    newSky.SkyboxDn = FPS_PRESET.sky.dn
+    newSky.SkyboxFt = FPS_PRESET.sky.ft
+    newSky.SkyboxLf = FPS_PRESET.sky.lt
+    newSky.SkyboxRt = FPS_PRESET.sky.rt
+    newSky.SkyboxUp = FPS_PRESET.sky.up
+    newSky.Parent = Lighting
+
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("PointLight") or obj:IsA("SpotLight") or obj:IsA("SurfaceLight") then
+            obj.Shadows = false 
+        end
+        if obj:IsA("ParticleEmitter") or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles") then
+            obj.Enabled = false
+        end
+        if obj:IsA("BasePart") then
+            obj.Reflectance = 0
+        end
+    end
+end
+
+local btnBoost = Instance.new("TextButton")
+btnBoost.Size = UDim2.new(1, 0, 0, 38)
+btnBoost.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
+btnBoost.Text = "BLACK FPS BOOST"
+btnBoost.TextColor3 = Color3.fromRGB(255, 255, 255)
+btnBoost.Font = Enum.Font.GothamBold
+btnBoost.TextSize = 12
+btnBoost.LayoutOrder = 1
+btnBoost.Parent = pBoost
+Instance.new("UICorner", btnBoost).CornerRadius = UDim.new(0, 6)
+btnBoost.MouseButton1Click:Connect(function() playClickSound(); applyFPSPreset() end)
+
+local btnReset = Instance.new("TextButton")
+btnReset.Size = UDim2.new(1, 0, 0, 38)
+btnReset.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
+btnReset.Text = "RESET GRAPHICS"
+btnReset.TextColor3 = Color3.fromRGB(240, 244, 252)
+btnReset.Font = Enum.Font.GothamBold
+btnReset.TextSize = 12
+btnReset.LayoutOrder = 2
+btnReset.Parent = pBoost
+Instance.new("UICorner", btnReset).CornerRadius = UDim.new(0, 6)
+btnReset.MouseButton1Click:Connect(function()
+    playClickSound()
+    local Lighting = game:GetService("Lighting")
+    Lighting.GlobalShadows = true
+    Lighting.EnvironmentSpecularScale = 1
+    Lighting.EnvironmentDiffuseScale = 1
+    Lighting.Brightness = 2
+    
+    for _, v in ipairs(Lighting:GetChildren()) do
+        if v:IsA("Atmosphere") or v:IsA("PostEffect") or v:IsA("Sky") or v:IsA("Clouds") then
+            v:Destroy()
+        end
+    end
+end)
+
 local dCard = Instance.new("Frame")
 dCard.Size = UDim2.new(1, 0, 0, 112)
 dCard.BackgroundColor3 = COLORS.Card
@@ -1149,6 +1362,7 @@ cBtn.Parent = dCard
 Instance.new("UICorner", cBtn).CornerRadius = UDim.new(0, 5)
 cBtn.MouseButton1Click:Connect(function()
     if unloaded then return end
+    playClickSound()
     local link = "https://discord.gg/Y8vExTwwQ"
     local copied = false
     if typeof(setclipboard) == "function" then copied = pcall(setclipboard, link)
@@ -1160,29 +1374,6 @@ cBtn.MouseButton1Click:Connect(function()
             cBtn.Text = "СКОПИРОВАТЬ ССЫЛКУ"
             cBtn.BackgroundColor3 = COLORS.Accent
         end
-    end)
-end)
-
-local uBtn = Instance.new("TextButton")
-uBtn.Size = UDim2.new(1, 0, 0, 38)
-uBtn.BackgroundColor3 = Color3.fromRGB(92, 28, 36)
-uBtn.BorderSizePixel = 0
-uBtn.Text = "ЗАВЕРШИТЬ SHINE"
-uBtn.TextColor3 = COLORS.Text
-uBtn.Font = Enum.Font.GothamBold
-uBtn.TextSize = 12
-uBtn.LayoutOrder = 2
-uBtn.AutoButtonColor = false
-uBtn.Parent = pMisc
-Instance.new("UICorner", uBtn).CornerRadius = UDim.new(0, 6)
-uBtn.MouseButton1Click:Connect(function()
-    if unloaded then return end
-    MainWin.Visible = false
-    unloadShine()
-    task.defer(function()
-        playTerminalSequence("Был рад встрече!", 3.2, function()
-            if TerminalGui and TerminalGui.Parent then TerminalGui:Destroy() end
-        end)
     end)
 end)
 local espObjects = {}
@@ -1253,23 +1444,37 @@ refreshAllESP = function()
 end
 
 local currentLockedPart = nil
+local lastTargetTime = 0
 
 local function isValidTarget(part)
     if not part or not part.Parent then return false end
     local char = part.Parent
     local hum = char:FindFirstChildOfClass("Humanoid")
     if not hum or hum.Health <= 0 then return false end
+    
+    local plr = Players:GetPlayerFromCharacter(char)
+    if plr and isTeammate(plr) then return false end
+
     local pos, onScreen = camera:WorldToViewportPoint(part.Position)
     if not onScreen then return false end
     local center = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
     local dist = (Vector2.new(pos.X, pos.Y) - center).Magnitude
-    return dist <= state.radius
+    
+    local dynamicRadius = state.radius
+    if localPlayer.Character and localPlayer.Character:FindFirstChild("Humanoid") then
+        if localPlayer.Character.Humanoid.MoveDirection.Magnitude > 0 then
+            dynamicRadius = state.radius * 0.7
+        end
+    end
+    
+    return dist <= dynamicRadius
 end
 
 local function findBestTarget()
     local center = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
     local bestPart = nil
     local bestDist = state.radius
+    
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= localPlayer and plr.Character then
             local hum = plr.Character:FindFirstChildOfClass("Humanoid")
@@ -1300,10 +1505,21 @@ addConn(RunService.RenderStepped:Connect(function()
         if state.lockTarget and isValidTarget(currentLockedPart) then
             -- держимся за уже захваченного
         else
-            currentLockedPart = findBestTarget()
+            if os.clock() - lastTargetTime > 0.35 then
+                currentLockedPart = findBestTarget()
+                lastTargetTime = os.clock()
+            end
         end
         if currentLockedPart then
-            local goal = CFrame.lookAt(camera.CFrame.Position, currentLockedPart.Position)
+            local targetPos = currentLockedPart.Position
+            local randomOffset = Vector3.new(
+                math.random(-10, 10) / 100,
+                math.random(-10, 10) / 100,
+                math.random(-10, 10) / 100
+            )
+            targetPos = targetPos + randomOffset
+            
+            local goal = CFrame.lookAt(camera.CFrame.Position, targetPos)
             camera.CFrame = camera.CFrame:Lerp(goal, math.clamp(state.smooth, 0.05, 1))
         end
     else
@@ -1358,6 +1574,10 @@ task.defer(function()
     playTerminalSequence("Вас приветствует shine!", 4.2, function()
         if not unloaded and ScreenGui and ScreenGui.Parent then
             MainWin.Visible = true
+            -- Включаем музыку при первом открытии меню
+            if bgMusic and bgMusic.SoundId ~= "" then
+                bgMusic:Play()
+            end
         end
     end)
 end)
