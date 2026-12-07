@@ -41,6 +41,8 @@ local state = {
     hitParticlesEnabled = true, sonicRingEnabled = true, hitMarkerSize = 10, hitMarkerDuration = 0.5,
     hitColor = Color3.fromRGB(255,255,255),
     stretchEnabled = false, stretchY = 0.7, customFovEnabled = false, customFov = 70, customTimeEnabled = false, customTime = 14, noFallEnabled = false,
+    spinBotEnabled = false, spinBotSpeed = 50,
+    hitboxEnabled = false, hitboxSize = 50, hitboxTransparency = 0.7, hitboxColor = Color3.fromRGB(0, 80, 255),
     speedEnabled = false, speedValue = 16, jumpEnabled = false, jumpValue = 50,
     noclipEnabled = false, flyEnabled = false, vehSpeedBoost = false, vehMaxSpeed = 200,
     playerBinds = { WalkSpeed = Enum.KeyCode.None, JumpPower = Enum.KeyCode.None, Noclip = Enum.KeyCode.None, Flight = Enum.KeyCode.None, ClickTeleport = Enum.KeyCode.None, LocalInvisibility = Enum.KeyCode.None },
@@ -53,6 +55,7 @@ local state = {
 }
 
 local unloaded = false
+local spinAngle = 0
 local refreshAllESP
 local setMatteFPSBoost
 local setFreecam
@@ -803,6 +806,32 @@ addRGBControls(visualsPage, "Hit Marker Color", state.hitColor, function(c) stat
 
 local playerPage = createScrollPage(false)
 addSectionHeader(playerPage, "Movement & Character")
+addSectionHeader(playerPage, "SpinBot")
+local spinBotGrid = createTwoColumnGrid(playerPage)
+addCapsuleToggle(spinBotGrid, "SpinBot", state.spinBotEnabled, function(v)
+    state.spinBotEnabled = v
+    if not v then spinAngle = 0 end
+end, true)
+local spinBotSliders = createTwoColumnGrid(playerPage)
+addSlider(spinBotSliders, "Spin Speed", 0, 100, state.spinBotSpeed, "", function(v)
+    state.spinBotSpeed = math.floor(v + 0.5)
+end)
+
+addSectionHeader(playerPage, "Hitbox Expander")
+local hitboxGrid = createTwoColumnGrid(playerPage)
+addCapsuleToggle(hitboxGrid, "Hitboxes Enabled", state.hitboxEnabled, function(v)
+    state.hitboxEnabled = v
+end, true)
+local hitboxSliders = createTwoColumnGrid(playerPage)
+addSlider(hitboxSliders, "Hitbox Size", 2, 50, state.hitboxSize, "", function(v)
+    state.hitboxSize = math.floor(v + 0.5)
+end)
+addSlider(hitboxSliders, "Transparency", 0, 1, state.hitboxTransparency, "", function(v)
+    state.hitboxTransparency = v
+end)
+addColorPicker(playerPage, "Hitbox Color", state.hitboxColor, function(color)
+    state.hitboxColor = color
+end)
 local plrGrid = createTwoColumnGrid(playerPage)
 local playerToggleSetters, playerBindButtons = {}, {}
 playerToggleSetters.WalkSpeed, playerBindButtons.WalkSpeed = addCapsuleToggle(plrGrid, "WalkSpeed", state.speedEnabled, function(v) state.speedEnabled = v; if localPlayer.Character and localPlayer.Character:FindFirstChild("Humanoid") then localPlayer.Character.Humanoid.WalkSpeed = v and state.speedValue or 16 end end, true, "WalkSpeed")
@@ -1474,6 +1503,71 @@ local mouse = localPlayer:GetMouse()
 addConn(UserInputService.InputBegan:Connect(function(input, gp) if unloaded or gp then return end; if input.UserInputType == Enum.UserInputType.MouseButton1 and state.clickTpEnabled then local char = localPlayer.Character; if char and char:FindFirstChild("HumanoidRootPart") then char:MoveTo(mouse.Hit.p) end end end))
 
 
+-- SpinBot runtime.
+addConn(RunService.Heartbeat:Connect(function(deltaTime)
+    if state.spinBotEnabled and localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart") then
+        local rootPart = localPlayer.Character.HumanoidRootPart
+        spinAngle = spinAngle + (state.spinBotSpeed * deltaTime * math.pi / 180)
+        rootPart.CFrame = rootPart.CFrame * CFrame.Angles(0, spinAngle, 0)
+    end
+end))
+
+addConn(localPlayer.CharacterAdded:Connect(function()
+    spinAngle = 0
+end))
+
+-- Configurable hitbox expander. Original local properties are restored when disabled/unloaded.
+local savedHitboxProperties = setmetatable({}, { __mode = "k" })
+local function restoreHitboxes()
+    for part, props in pairs(savedHitboxProperties) do
+        if part and part.Parent then
+            pcall(function()
+                part.Size = props.Size
+                part.Transparency = props.Transparency
+                part.BrickColor = props.BrickColor
+                part.Color = props.Color
+                part.Material = props.Material
+                part.CanCollide = props.CanCollide
+            end)
+        end
+        savedHitboxProperties[part] = nil
+    end
+end
+
+addConn(RunService.RenderStepped:Connect(function()
+    if unloaded then return end
+    if not state.hitboxEnabled then
+        if next(savedHitboxProperties) ~= nil then restoreHitboxes() end
+        return
+    end
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= localPlayer then
+            local character = player.Character
+            local root = character and character:FindFirstChild("HumanoidRootPart")
+            if root then
+                pcall(function()
+                    if not savedHitboxProperties[root] then
+                        savedHitboxProperties[root] = {
+                            Size = root.Size,
+                            Transparency = root.Transparency,
+                            BrickColor = root.BrickColor,
+                            Color = root.Color,
+                            Material = root.Material,
+                            CanCollide = root.CanCollide,
+                        }
+                    end
+                    local size = state.hitboxSize
+                    root.Size = Vector3.new(size, size, size)
+                    root.Transparency = state.hitboxTransparency
+                    root.Color = state.hitboxColor
+                    root.Material = Enum.Material.Neon
+                    root.CanCollide = false
+                end)
+            end
+        end
+    end
+end))
+
 -- Runtime integration: aim, noclip, vehicle mods, respawn persistence and binds
 -- Fly controller from the source script, connected to the existing Flight toggle
 local flyVelocity, flyGyro
@@ -1826,6 +1920,9 @@ unloadShine = function()
     state.customFovEnabled = false
     state.customTimeEnabled = false
     state.noFallEnabled = false
+    state.spinBotEnabled = false
+    state.hitboxEnabled = false
+    pcall(function() restoreHitboxes() end)
     pcall(function() if setFreecam then setFreecam(false) end end)
     pcall(function() if workspace.CurrentCamera then workspace.CurrentCamera.FieldOfView = originalCameraFov end end)
     pcall(function() Lighting.ClockTime = originalClockTime end)
