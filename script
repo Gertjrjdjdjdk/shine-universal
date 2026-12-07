@@ -30,16 +30,23 @@ for _, name in ipairs({ "shine_1337_gui", "shine_terminal", "Cyber1337NotchedUI"
 end
 
 local state = {
-    aimEnabled = true, aimHoldRmb = true, lockTarget = true, predictionEnabled = true,
+    aimEnabled = true, aimHoldRmb = true, lockTarget = true,
+    silentAimEnabled = false, silentFov = 180, silentHitChance = 100, silentPrediction = 0,
+    silentTeamCheck = true, silentVisibleCheck = true, silentTargetPart = "Head",
     fovVisible = false, radius = 180, smooth = 1.0, menuKey = Enum.KeyCode.LeftAlt, bone = "Head",
     espEnabled = true, espChams = true, espSkeleton = true, espNames = true, espBox = true, espBox2 = true,
-    espHealth = true, espDistance = true, espArmor = true,
+    espHealth = true, espDistance = true, espArmor = true, espTracers = false, espTracerColor = Color3.fromRGB(255,255,255),
+    espRainbow = false, espGlowRainbow = false,
+    hitEnabled = true, hitMarkerEnabled = true, hitSoundEnabled = false, killSoundEnabled = true, hitEffectEnabled = true,
+    hitParticlesEnabled = true, sonicRingEnabled = true, hitMarkerSize = 10, hitMarkerDuration = 0.5,
+    hitColor = Color3.fromRGB(255,255,255),
+    stretchEnabled = false, stretchY = 0.7, customFovEnabled = false, customFov = 70, customTimeEnabled = false, customTime = 14, noFallEnabled = false,
     speedEnabled = false, speedValue = 16, jumpEnabled = false, jumpValue = 50,
     noclipEnabled = false, flyEnabled = false, vehSpeedBoost = false, vehMaxSpeed = 200,
     playerBinds = { WalkSpeed = Enum.KeyCode.None, JumpPower = Enum.KeyCode.None, Noclip = Enum.KeyCode.None, Flight = Enum.KeyCode.None, ClickTeleport = Enum.KeyCode.None, LocalInvisibility = Enum.KeyCode.None },
     waitingPlayerBind = nil,
     vehFly = false, vehWheelSize = false, fpsBoost = false, invisEnabled = false, clickTpEnabled = false, freecamEnabled = false,
-    clickSoundEnabled = true, musicVolume = 0.35, theme = "Midnight Blue", invisKey = Enum.KeyCode.None, waitingInvisBind = false, waitingMenuBind = false,
+    clickSoundEnabled = true, theme = "Midnight Blue", invisKey = Enum.KeyCode.None, waitingInvisBind = false, waitingMenuBind = false,
     espColor = Color3.fromRGB(24, 92, 230), espHpColor = Color3.fromRGB(0, 255, 0), espArmorColor = Color3.fromRGB(0, 150, 255),
     espBoxColor = Color3.fromRGB(255, 255, 255), espBox2Color = Color3.fromRGB(255, 0, 0),
     espSkeletonColor = Color3.fromRGB(255, 255, 255), espHeadColor = Color3.fromRGB(255, 50, 50), espSkeletonThickness = 1.5
@@ -48,7 +55,7 @@ local state = {
 local unloaded = false
 local refreshAllESP
 local setMatteFPSBoost
-local bgMusic
+local setFreecam
 local connections = {}
 local function addConn(c) table.insert(connections, c); return c end
 
@@ -59,7 +66,7 @@ local TerminalGui = Instance.new("ScreenGui")
 TerminalGui.Name = "shine_terminal"; TerminalGui.ResetOnSpawn = false; TerminalGui.IgnoreGuiInset = true; TerminalGui.DisplayOrder = 100; TerminalGui.Parent = parentGui
 
 local logoFileName = "shine_watermark_logo.png"
-local logoRawUrl = "https://raw.githubusercontent.com/Gertjrjdjdjdk/shine-universal/main/watermark.png"
+local logoRawUrl = "https://raw.githubusercontent.com/shinecheats/shine-universal/main/watermark.png"
 local customLogoAsset = ""
 
 local logoLabels = {}
@@ -85,19 +92,6 @@ task.spawn(function()
                 if item.Img and item.Img.Parent then item.Img.Image = customLogoAsset; if item.Fallback then item.Fallback.Visible = false end end
             end
         end
-    end
-end)
-
--- Background music from the original shine-universal script (executor file APIs are optional)
-bgMusic = Instance.new("Sound")
-bgMusic.Name = "ShineMusic"; bgMusic.Volume = state.musicVolume; bgMusic.Looped = true; bgMusic.Parent = SoundService
-local musicUrl = "https://raw.githubusercontent.com/Gertjrjdjdjdk/shine-universal/main/BRUTALLLL.mp3"
-task.spawn(function()
-    if typeof(isfile)=="function" and typeof(writefile)=="function" and typeof(getcustomasset)=="function" then
-        local fileName = "shine_BRUTALLLL.mp3"
-        if not isfile(fileName) then pcall(function() writefile(fileName, game:HttpGet(musicUrl)) end) end
-        local ok, asset = pcall(function() return getcustomasset(fileName) end)
-        if ok and asset then bgMusic.SoundId = asset end
     end
 end)
 
@@ -325,11 +319,78 @@ logo.Size = UDim2.fromOffset(34, 34); logo.Position = UDim2.fromOffset(54, 48); 
 registerLogoImage(logo)
 
 local activeSideBtn = nil
+local fpsPage, accentGrid
 local function applyAccentColor(newColor)
-    THEME.NeonBlue = newColor; THEME.NeonGlow = Color3.new(newColor.R * 0.65, newColor.G * 0.65, newColor.B * 0.65)
-    THEME.CardActiveLeft = Color3.new(newColor.R * 0.75, newColor.G * 0.75, newColor.B * 0.85)
-    for _, ref in ipairs(neonRefs) do if ref.Obj and ref.Obj.Parent then TweenService:Create(ref.Obj, TWEEN_FAST, { [ref.Prop] = ref.IsGlow and THEME.NeonGlow or THEME.NeonBlue }):Play() end end
-    if activeSideBtn then TweenService:Create(activeSideBtn, TWEEN_FAST, { BackgroundColor3 = THEME.NeonBlue }):Play(); local gearHole = activeSideBtn:FindFirstChild("GearHole", true); if gearHole then TweenService:Create(gearHole, TWEEN_FAST, { BackgroundColor3 = THEME.NeonBlue }):Play() end end
+    if typeof(newColor) ~= "Color3" then return end
+    local oldPalette = {
+        NeonBlue = THEME.NeonBlue,
+        NeonGlow = THEME.NeonGlow,
+        CardActiveLeft = THEME.CardActiveLeft,
+        CardActiveRight = THEME.CardActiveRight,
+    }
+    local newPalette = {
+        NeonBlue = newColor,
+        NeonGlow = Color3.new(newColor.R * 0.65, newColor.G * 0.65, newColor.B * 0.65),
+        CardActiveLeft = Color3.new(newColor.R * 0.75, newColor.G * 0.75, newColor.B * 0.85),
+        CardActiveRight = Color3.new(newColor.R * 0.22, newColor.G * 0.22, newColor.B * 0.30),
+    }
+    THEME.NeonBlue = newPalette.NeonBlue
+    THEME.NeonGlow = newPalette.NeonGlow
+    THEME.CardActiveLeft = newPalette.CardActiveLeft
+    THEME.CardActiveRight = newPalette.CardActiveRight
+
+    local function remap(color)
+        for key, oldColor in pairs(oldPalette) do
+            if color == oldColor then return newPalette[key] end
+        end
+        return color
+    end
+    local function excluded(obj)
+        return (fpsPage and (obj == fpsPage or obj:IsDescendantOf(fpsPage)))
+            or (accentGrid and (obj == accentGrid or obj:IsDescendantOf(accentGrid)))
+    end
+    for _, obj in ipairs(root:GetDescendants()) do
+        if not excluded(obj) then
+            local changes = {}
+            if obj:IsA("GuiObject") then
+                local bg = remap(obj.BackgroundColor3)
+                if bg ~= obj.BackgroundColor3 then changes.BackgroundColor3 = bg end
+                if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
+                    local tc = remap(obj.TextColor3)
+                    if tc ~= obj.TextColor3 then changes.TextColor3 = tc end
+                end
+                if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+                    local ic = remap(obj.ImageColor3)
+                    if ic ~= obj.ImageColor3 then changes.ImageColor3 = ic end
+                end
+            end
+            if obj:IsA("UIStroke") then
+                local strokeColor = remap(obj.Color)
+                if strokeColor ~= obj.Color then changes.Color = strokeColor end
+            elseif obj:IsA("UIGradient") then
+                local points = obj.Color.Keypoints
+                local mapped = table.create(#points)
+                local changed = false
+                for i, point in ipairs(points) do
+                    local c = remap(point.Value)
+                    if c ~= point.Value then changed = true end
+                    mapped[i] = ColorSequenceKeypoint.new(point.Time, c)
+                end
+                if changed then changes.Color = ColorSequence.new(mapped) end
+            end
+            if next(changes) then TweenService:Create(obj, TWEEN_FAST, changes):Play() end
+        end
+    end
+    for _, ref in ipairs(neonRefs) do
+        if ref.Obj and ref.Obj.Parent and not excluded(ref.Obj) then
+            TweenService:Create(ref.Obj, TWEEN_FAST, { [ref.Prop] = ref.IsGlow and THEME.NeonGlow or THEME.NeonBlue }):Play()
+        end
+    end
+    if activeSideBtn then
+        TweenService:Create(activeSideBtn, TWEEN_FAST, { BackgroundColor3 = THEME.NeonBlue }):Play()
+        local gearHole = activeSideBtn:FindFirstChild("GearHole", true)
+        if gearHole then TweenService:Create(gearHole, TWEEN_FAST, { BackgroundColor3 = THEME.NeonBlue }):Play() end
+    end
 end
 
 local function playClickSound()
@@ -545,25 +606,98 @@ local function addSlider(gridParent, name, minVal, maxVal, defaultVal, suffix, o
     addConn(UserInputService.InputEnded:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end end))
 end
 
-local function addColorPicker(tab, title, default, cb)
-    local card = Instance.new("Frame"); card.BackgroundColor3 = THEME.CardBg; card.LayoutOrder = nextOrder(); card.Size = UDim2.new(1, 0, 0, 120); card.Parent = tab
-    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 12)
-    local lbl = Instance.new("TextLabel"); lbl.Size = UDim2.new(1, -24, 0, 20); lbl.Position = UDim2.new(0, 14, 0, 4); lbl.BackgroundTransparency = 1; lbl.Text = title; lbl.Font = Enum.Font.GothamMedium; lbl.TextSize = 12; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.TextColor3 = THEME.Text; lbl.Parent = card
-    local preview = Instance.new("Frame"); preview.Size = UDim2.new(0, 30, 0, 20); preview.Position = UDim2.new(1, -44, 0, 2); preview.BackgroundColor3 = default; preview.Parent = card
-    Instance.new("UICorner", preview).CornerRadius = UDim.new(0, 4)
-    local hue, sat, val = default:ToHSV()
-    local circle = Instance.new("Frame"); circle.Size = UDim2.new(0, 70, 0, 70); circle.Position = UDim2.new(0, 14, 0, 34); circle.BackgroundTransparency = 1; circle.Parent = card
-    local segments = 24
-    for i = 0, segments - 1 do
-        local angle = (i / segments) * math.pi * 2
-        local sector = Instance.new("TextButton"); sector.Text = ""; sector.AutoButtonColor = false
-        sector.Size = UDim2.new(0, 12, 0, 12); sector.AnchorPoint = Vector2.new(0.5, 0.5); sector.Position = UDim2.new(0.5, math.cos(angle) * 30, 0.5, math.sin(angle) * 30)
-        sector.BackgroundColor3 = Color3.fromHSV(i/segments, 1, 1); sector.BorderSizePixel = 0; sector.Parent = circle
-        Instance.new("UICorner", sector).CornerRadius = UDim.new(1, 0)
-        sector.MouseButton1Click:Connect(function() hue = i / segments; local c = Color3.fromHSV(hue, 1, 1); preview.BackgroundColor3 = c; if cb then cb(c) end end)
+-- RGB controls in the same simple R / G / B slider layout as 1337.
+local function addRGBControls(parent, title, initialColor, callback)
+    addSectionHeader(parent, title .. " — RGB")
+    local preview = Instance.new("Frame")
+    preview.LayoutOrder = nextOrder(); preview.Size = UDim2.new(1, 0, 0, 24)
+    preview.BackgroundColor3 = initialColor; preview.BorderSizePixel = 0; preview.Parent = parent
+    Instance.new("UICorner", preview).CornerRadius = UDim.new(0, 7)
+    local previewStroke = Instance.new("UIStroke", preview); previewStroke.Color = THEME.StrokeDark; previewStroke.Thickness = 1
+    local r = math.floor(initialColor.R * 255 + 0.5)
+    local g = math.floor(initialColor.G * 255 + 0.5)
+    local b = math.floor(initialColor.B * 255 + 0.5)
+    local grid = createTwoColumnGrid(parent)
+    local function publish()
+        local color = Color3.fromRGB(r, g, b)
+        preview.BackgroundColor3 = color
+        if callback then callback(color) end
     end
-    local mask = Instance.new("Frame"); mask.Size = UDim2.new(0, 40, 0, 40); mask.Position = UDim2.new(0.5, -20, 0.5, -20); mask.BackgroundColor3 = THEME.CardBg; mask.BorderSizePixel = 0; mask.ZIndex = 2; mask.Parent = circle
-    Instance.new("UICorner", mask).CornerRadius = UDim.new(1, 0)
+    addSlider(grid, "R", 0, 255, r, "", function(v) r = math.clamp(math.floor(v + 0.5), 0, 255); publish() end)
+    addSlider(grid, "G", 0, 255, g, "", function(v) g = math.clamp(math.floor(v + 0.5), 0, 255); publish() end)
+    addSlider(grid, "B", 0, 255, b, "", function(v) b = math.clamp(math.floor(v + 0.5), 0, 255); publish() end)
+    publish()
+end
+
+local function addColorPicker(tab, title, default, cb)
+    local card = Instance.new("Frame")
+    card.BackgroundColor3 = THEME.CardBg
+    card.LayoutOrder = nextOrder()
+    card.Size = UDim2.new(1, 0, 0, 66)
+    card.BorderSizePixel = 0
+    card.ZIndex = 4
+    card.Parent = tab
+    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 12)
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(0.55, -18, 1, 0)
+    lbl.Position = UDim2.fromOffset(14, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = title
+    lbl.Font = Enum.Font.GothamMedium
+    lbl.TextSize = 12
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.TextColor3 = THEME.Text
+    lbl.ZIndex = 5
+    lbl.Parent = card
+
+    local preview = Instance.new("Frame")
+    preview.Size = UDim2.fromOffset(22, 22)
+    preview.Position = UDim2.new(1, -30, 0, 7)
+    preview.BackgroundColor3 = default
+    preview.BorderSizePixel = 0
+    preview.ZIndex = 5
+    preview.Parent = card
+    Instance.new("UICorner", preview).CornerRadius = UDim.new(0, 5)
+
+    -- Простые отдельные цветные плашки R / G / B вместо цветового колеса.
+    local swatches = {
+        {Name = "R", Color = Color3.fromRGB(235, 55, 65)},
+        {Name = "G", Color = Color3.fromRGB(45, 205, 115)},
+        {Name = "B", Color = Color3.fromRGB(55, 135, 255)}
+    }
+    local buttons = {}
+    for i, item in ipairs(swatches) do
+        local button = Instance.new("TextButton")
+        button.Name = "RGB_" .. item.Name
+        button.Size = UDim2.fromOffset(31, 28)
+        button.Position = UDim2.new(1, -112 + (i - 1) * 36, 0, 32)
+        button.BackgroundColor3 = item.Color
+        button.BorderSizePixel = 0
+        button.Text = item.Name
+        button.TextColor3 = Color3.new(1, 1, 1)
+        button.Font = Enum.Font.GothamBold
+        button.TextSize = 12
+        button.AutoButtonColor = false
+        button.ZIndex = 5
+        button.Parent = card
+        Instance.new("UICorner", button).CornerRadius = UDim.new(0, 6)
+        local outline = Instance.new("UIStroke")
+        outline.Color = Color3.new(1, 1, 1)
+        outline.Thickness = 1.5
+        outline.Enabled = false
+        outline.Parent = button
+        buttons[i] = button
+        button.MouseButton1Click:Connect(function()
+            for j, other in ipairs(buttons) do
+                local stroke = other:FindFirstChildOfClass("UIStroke")
+                if stroke then stroke.Enabled = (j == i) end
+            end
+            preview.BackgroundColor3 = item.Color
+            if cb then cb(item.Color) end
+            playClickSound()
+        end)
+    end
 end
 
 -- Вкладки и наполнение
@@ -578,18 +712,60 @@ local vecGrid = createTwoColumnGrid(vectorPage)
 addCapsuleToggle(vecGrid, "Show FOV", state.fovVisible, function(v) state.fovVisible = v; FovRing.Visible = v end)
 addCapsuleToggle(vecGrid, "Hold RMB", state.aimHoldRmb, function(v) state.aimHoldRmb = v end)
 addCapsuleToggle(vecGrid, "Sticky Lock", state.lockTarget, function(v) state.lockTarget = v end)
-addCapsuleToggle(vecGrid, "Prediction", state.predictionEnabled, function(v) state.predictionEnabled = v end)
 addSectionHeader(vectorPage, "Aim Parameters")
 local vecSliders = createTwoColumnGrid(vectorPage)
 addSlider(vecSliders, "FOV Radius", 10, 400, state.radius, "px", function(v) state.radius = v; FovRing.Size = UDim2.fromOffset(v * 2, v * 2) end)
 addSlider(vecSliders, "Smoothness", 1, 100, state.smooth * 100, "%", function(v) state.smooth = v / 100 end)
-addColorPicker(vectorPage, "FOV Color", Color3.fromRGB(255,255,255), function(c) fovStroke.Color = c end)
+addRGBControls(vectorPage, "FOV Color", fovStroke.Color, function(c) fovStroke.Color = c end)
 local boneCycle = Instance.new("TextButton"); boneCycle.LayoutOrder = nextOrder(); boneCycle.Size = UDim2.new(1,0,0,36); boneCycle.BackgroundColor3 = THEME.CardBg; boneCycle.TextColor3 = THEME.Text; boneCycle.Font = Enum.Font.GothamBold; boneCycle.TextSize = 12; boneCycle.Text = "TARGET BONE: HEAD"; boneCycle.Parent = vectorPage
 Instance.new("UICorner", boneCycle).CornerRadius = UDim.new(0, 10)
 local boneOptions = {"Head", "UpperTorso", "HumanoidRootPart", "LeftUpperArm", "RightUpperArm", "LeftUpperLeg", "RightUpperLeg"}; local boneIndex = 1
 boneCycle.MouseButton1Click:Connect(function() boneIndex = boneIndex % #boneOptions + 1; state.bone = boneOptions[boneIndex]; boneCycle.Text = "TARGET BONE: " .. string.upper(state.bone); playClickSound() end)
 
-addSectionHeader(silentPage, "Silent Aim отсутствует в исходном raw-скрипте")
+-- Silent AIM controls. These settings are UI/config only until connected to
+-- the game's own weapon firing code and server-side hit validation.
+addMasterSwitch(silentPage, "Silent AIM", state.silentAimEnabled, function(v)
+    state.silentAimEnabled = v
+end)
+addSectionHeader(silentPage, "Targeting")
+local silentGrid = createTwoColumnGrid(silentPage)
+addCapsuleToggle(silentGrid, "Team Check", state.silentTeamCheck, function(v)
+    state.silentTeamCheck = v
+end, false)
+addCapsuleToggle(silentGrid, "Visible Check", state.silentVisibleCheck, function(v)
+    state.silentVisibleCheck = v
+end, false)
+addSectionHeader(silentPage, "Silent AIM Parameters")
+local silentSliders = createTwoColumnGrid(silentPage)
+addSlider(silentSliders, "FOV Radius", 10, 500, state.silentFov, "px", function(v)
+    state.silentFov = math.floor(v + 0.5)
+end)
+addSlider(silentSliders, "Hit Chance", 0, 100, state.silentHitChance, "%", function(v)
+    state.silentHitChance = math.floor(v + 0.5)
+end)
+addSlider(silentSliders, "Prediction", 0, 2, state.silentPrediction, "s", function(v)
+    state.silentPrediction = v
+end)
+local silentPartIndex = 1
+local silentPartOptions = {"Head", "HumanoidRootPart", "UpperTorso", "LowerTorso"}
+local silentPartButton = Instance.new("TextButton")
+silentPartButton.LayoutOrder = nextOrder()
+silentPartButton.Size = UDim2.new(1, 0, 0, 36)
+silentPartButton.BackgroundColor3 = THEME.CardBg
+silentPartButton.TextColor3 = THEME.Text
+silentPartButton.Font = Enum.Font.GothamBold
+silentPartButton.TextSize = 12
+silentPartButton.Text = "TARGET PART: " .. string.upper(state.silentTargetPart)
+silentPartButton.AutoButtonColor = false
+silentPartButton.Parent = silentPage
+Instance.new("UICorner", silentPartButton).CornerRadius = UDim.new(0, 10)
+silentPartButton.MouseButton1Click:Connect(function()
+    silentPartIndex = silentPartIndex % #silentPartOptions + 1
+    state.silentTargetPart = silentPartOptions[silentPartIndex]
+    silentPartButton.Text = "TARGET PART: " .. string.upper(state.silentTargetPart)
+    playClickSound()
+end)
+addSectionHeader(silentPage, "Weapon integration required: connect these settings to your game's firing LocalScript and server validation.")
 addSectionHeader(triggerPage, "Auto-Trigger отсутствует в исходном raw-скрипте")
 addSectionHeader(damagePage, "Damage UI отсутствует в исходном raw-скрипте")
 
@@ -605,10 +781,25 @@ addCapsuleToggle(visGrid, "Names", state.espNames, function(v) state.espNames = 
 addCapsuleToggle(visGrid, "Health Bar", state.espHealth, function(v) state.espHealth = v; if refreshAllESP then refreshAllESP() end end)
 addCapsuleToggle(visGrid, "Distance", state.espDistance, function(v) state.espDistance = v; if refreshAllESP then refreshAllESP() end end)
 addCapsuleToggle(visGrid, "Armor Bar", state.espArmor, function(v) state.espArmor = v; if refreshAllESP then refreshAllESP() end end)
-addColorPicker(visualsPage, "ESP Color", state.espColor, function(c) state.espColor = c; if refreshAllESP then refreshAllESP() end end)
-addColorPicker(visualsPage, "2D Box Color", state.espBox2Color, function(c) state.espBox2Color = c; if refreshAllESP then refreshAllESP() end end)
-addColorPicker(visualsPage, "3D Box Color", state.espBoxColor, function(c) state.espBoxColor = c; if refreshAllESP then refreshAllESP() end end)
-addColorPicker(visualsPage, "Skeleton Color", state.espSkeletonColor, function(c) state.espSkeletonColor = c end)
+addCapsuleToggle(visGrid, "RGB / Rainbow Colors", state.espRainbow, function(v) state.espRainbow = v end)
+addCapsuleToggle(visGrid, "Tracers (Lines)", state.espTracers, function(v) state.espTracers = v end)
+addRGBControls(visualsPage, "Tracer Color", state.espTracerColor, function(c) state.espTracerColor = c end)
+addRGBControls(visualsPage, "ESP / Name / Chams Color", state.espColor, function(c) state.espColor = c; if refreshAllESP then refreshAllESP() end end)
+addRGBControls(visualsPage, "2D Box Color", state.espBox2Color, function(c) state.espBox2Color = c; if refreshAllESP then refreshAllESP() end end)
+addRGBControls(visualsPage, "3D Box Color", state.espBoxColor, function(c) state.espBoxColor = c; if refreshAllESP then refreshAllESP() end end)
+addRGBControls(visualsPage, "Skeleton Color", state.espSkeletonColor, function(c) state.espSkeletonColor = c end)
+addSectionHeader(visualsPage, "1337 Hit Feedback")
+local hitGrid = createTwoColumnGrid(visualsPage)
+addCapsuleToggle(hitGrid, "Hit Feedback Enabled", state.hitEnabled, function(v) state.hitEnabled = v end)
+addCapsuleToggle(hitGrid, "Hit Marker", state.hitMarkerEnabled, function(v) state.hitMarkerEnabled = v end)
+addCapsuleToggle(hitGrid, "Hit Sound · 1337 (Alt)", state.hitSoundEnabled, function(v) state.hitSoundEnabled = v end)
+addCapsuleToggle(hitGrid, "Sonic Ring", state.sonicRingEnabled, function(v) state.sonicRingEnabled = v end)
+addCapsuleToggle(hitGrid, "Kill Sound · Killpop", state.killSoundEnabled, function(v) state.killSoundEnabled = v end)
+addCapsuleToggle(hitGrid, "Hit Effect", state.hitEffectEnabled, function(v) state.hitEffectEnabled = v end)
+addCapsuleToggle(hitGrid, "Hit Particles", state.hitParticlesEnabled, function(v) state.hitParticlesEnabled = v end)
+addSlider(visualsPage, "Hit Marker Size", 4, 30, state.hitMarkerSize, "px", function(v) state.hitMarkerSize = v end)
+addSlider(visualsPage, "Hit Marker Duration", 0.2, 1.5, state.hitMarkerDuration, "s", function(v) state.hitMarkerDuration = v end)
+addRGBControls(visualsPage, "Hit Marker Color", state.hitColor, function(c) state.hitColor = c end)
 
 local playerPage = createScrollPage(false)
 addSectionHeader(playerPage, "Movement & Character")
@@ -620,9 +811,19 @@ playerToggleSetters.Noclip, playerBindButtons.Noclip = addCapsuleToggle(plrGrid,
 playerToggleSetters.Flight, playerBindButtons.Flight = addCapsuleToggle(plrGrid, "Flight", state.flyEnabled, function(v) state.flyEnabled = v; if _G.ToggleFly then _G.ToggleFly(v) end end, true, "Flight")
 playerToggleSetters.ClickTeleport, playerBindButtons.ClickTeleport = addCapsuleToggle(plrGrid, "Click Teleport", state.clickTpEnabled, function(v) state.clickTpEnabled = v end, true, "ClickTeleport")
 playerToggleSetters.LocalInvisibility, playerBindButtons.LocalInvisibility = addCapsuleToggle(plrGrid, "Local Invisibility", state.invisEnabled, function(v) state.invisEnabled = v; local ch = localPlayer.Character; if ch then for _, obj in ipairs(ch:GetDescendants()) do if obj:IsA("BasePart") and obj.Name ~= "HumanoidRootPart" then obj.LocalTransparencyModifier = v and 1 or 0 end end end end, true, "LocalInvisibility")
+local noFallToggle = addCapsuleToggle(plrGrid, "No Fall Damage", state.noFallEnabled, function(v) state.noFallEnabled = v end, true)
+local freecamToggleSetter = addCapsuleToggle(plrGrid, "Freecam (RMB to Look)", state.freecamEnabled, function(v) state.freecamEnabled = v; if setFreecam then setFreecam(v) end end, true)
 local plrSliders = createTwoColumnGrid(playerPage)
 addSlider(plrSliders, "WalkSpeed", 16, 250, state.speedValue, "", function(v) state.speedValue = v; if state.speedEnabled and localPlayer.Character then localPlayer.Character.Humanoid.WalkSpeed = v end end)
 addSlider(plrSliders, "JumpPower", 50, 300, state.jumpValue, "", function(v) state.jumpValue = v; if state.jumpEnabled and localPlayer.Character then localPlayer.Character.Humanoid.UseJumpPower = true; localPlayer.Character.Humanoid.JumpPower = v end end)
+
+addSectionHeader(playerPage, "Camera & World")
+local worldGrid = createTwoColumnGrid(playerPage)
+addCapsuleToggle(worldGrid, "Custom Camera FOV", state.customFovEnabled, function(v) state.customFovEnabled = v end, true)
+addCapsuleToggle(worldGrid, "Custom Time", state.customTimeEnabled, function(v) state.customTimeEnabled = v end, true)
+local worldSliders = createTwoColumnGrid(playerPage)
+addSlider(worldSliders, "Camera FOV", 40, 120, state.customFov, "°", function(v) state.customFov = v end)
+addSlider(worldSliders, "Time of Day", 0, 24, state.customTime, "h", function(v) state.customTime = v end)
 
 local vehiclePage = createScrollPage(false)
 addMasterSwitch(vehiclePage, "Vehicle Speed Boost", state.vehSpeedBoost, function(v) state.vehSpeedBoost = v end)
@@ -643,11 +844,16 @@ addConn(Players.PlayerAdded:Connect(refreshPlayerCards))
 addConn(Players.PlayerRemoving:Connect(refreshPlayerCards))
 
 -- Страница FPS Boost: матовая оптимизация + пять полноценных skybox-пресетов
-local fpsPage = createScrollPage(false)
+fpsPage = createScrollPage(false)
 local setFpsSwitch = addMasterSwitch(fpsPage, "Matte FPS Boost", state.fpsBoost, function(v)
     state.fpsBoost = v
     if setMatteFPSBoost then setMatteFPSBoost(v) end
 end)
+addSectionHeader(fpsPage, "1337 Screen Stretch")
+local stretchGrid = createTwoColumnGrid(fpsPage)
+addCapsuleToggle(stretchGrid, "Stretch Screen", state.stretchEnabled, function(v) state.stretchEnabled = v end, true)
+local stretchSliders = createTwoColumnGrid(fpsPage)
+addSlider(stretchSliders, "Stretch Amount", 0.3, 1.0, state.stretchY, "", function(v) state.stretchY = v end)
 addSectionHeader(fpsPage, "Skybox Themes")
 local themeGrid = createTwoColumnGrid(fpsPage)
 
@@ -834,7 +1040,7 @@ local invisBindButton = Instance.new("TextButton"); invisBindButton.LayoutOrder 
 Instance.new("UICorner", invisBindButton).CornerRadius = UDim.new(0, 10)
 invisBindButton.MouseButton1Click:Connect(function() state.waitingInvisBind = true; invisBindButton.Text = "PRESS ANY KEY..." end)
 addSectionHeader(settingsPage, "Shine Accent Themes")
-local accentGrid = createTwoColumnGrid(settingsPage)
+accentGrid = createTwoColumnGrid(settingsPage)
 local accentThemes = {
     {"Midnight Blue", Color3.fromRGB(56,152,255)},
     {"Crimson Ascension", Color3.fromRGB(230,45,65)},
@@ -846,13 +1052,6 @@ for _, themeInfo in ipairs(accentThemes) do
     Instance.new("UICorner", themeButton).CornerRadius = UDim.new(0, 10)
     themeButton.MouseButton1Click:Connect(function() state.theme = themeInfo[1]; applyAccentColor(themeInfo[2]) end)
 end
-addSectionHeader(settingsPage, "Audio")
-local audioGrid = createTwoColumnGrid(settingsPage)
-addSlider(audioGrid, "Music Volume", 0, 1, state.musicVolume, "", function(v) state.musicVolume = v; if bgMusic then bgMusic.Volume = v end end)
-local musicToggle = Instance.new("TextButton"); musicToggle.BackgroundColor3 = THEME.CardBg; musicToggle.Text = "TOGGLE SHINE MUSIC"; musicToggle.TextColor3 = THEME.Text; musicToggle.Font = Enum.Font.GothamBold; musicToggle.TextSize = 10; musicToggle.ZIndex = 4; musicToggle.Parent = audioGrid
-Instance.new("UICorner", musicToggle).CornerRadius = UDim.new(0, 10)
-musicToggle.MouseButton1Click:Connect(function() if bgMusic then if bgMusic.IsPlaying then bgMusic:Pause() else bgMusic:Resume() end end end)
-
 addSectionHeader(settingsPage, "Danger Zone")
 local unloadButton = Instance.new("TextButton")
 unloadButton.Name = "ShineUnloadButton"
@@ -924,90 +1123,348 @@ for i, itemData in ipairs(sideItemsData) do
     end)
 end
 
--- Логика (Скелет, Аим, ESP, Флай, Инвиз и т.д.)
-local PlayerLines = {}
-local R15_BONES = { {"Head", "UpperTorso"}, {"UpperTorso", "LowerTorso"}, {"UpperTorso", "LeftUpperArm"}, {"LeftUpperArm", "LeftLowerArm"}, {"LeftLowerArm", "LeftHand"}, {"UpperTorso", "RightUpperArm"}, {"RightUpperArm", "RightLowerArm"}, {"RightLowerArm", "RightHand"}, {"LowerTorso", "LeftUpperLeg"}, {"LeftUpperLeg", "LeftLowerLeg"}, {"LeftLowerLeg", "LeftFoot"}, {"LowerTorso", "RightUpperLeg"}, {"RightUpperLeg", "RightLowerLeg"}, {"RightLowerLeg", "RightFoot"} }
-local function createLine() local line = Instance.new("Frame"); line.BackgroundColor3 = state.espSkeletonColor; line.BorderSizePixel = 0; line.AnchorPoint = Vector2.new(0.5, 0.5); line.Visible = false; line.Parent = ScreenGui; return line end
-local function updateLine(line, pointA, pointB) local distance = (pointB - pointA).Magnitude; local center = (pointA + pointB) / 2; local angle = math.atan2(pointB.Y - pointA.Y, pointB.X - pointA.X); line.Size = UDim2.fromOffset(distance, state.espSkeletonThickness); line.Position = UDim2.fromOffset(center.X, center.Y); line.Rotation = math.deg(angle); line.Visible = true end
-addConn(RunService.RenderStepped:Connect(function()
-    if unloaded then return end
-    for _, player in ipairs(Players:GetPlayers()) do
-        if player == localPlayer then continue end
-        local character = player.Character; local humanoid = character and character:FindFirstChildOfClass("Humanoid"); local rootPart = character and character:FindFirstChild("HumanoidRootPart")
-        local isEnemy = (player.Team ~= localPlayer.Team) or (player.Team == nil); local isAlive = humanoid and humanoid.Health > 0 and rootPart
-        if isAlive and isEnemy and state.espSkeleton and state.espEnabled then
-            if not PlayerLines[player] then PlayerLines[player] = {}; for i = 1, #R15_BONES do PlayerLines[player][i] = createLine() end end
-            for i, bonePair in ipairs(R15_BONES) do
-                local partA = character:FindFirstChild(bonePair[1]); local partB = character:FindFirstChild(bonePair[2]); local line = PlayerLines[player][i]
-                if partA and partB then
-                    local posA, onScreenA = camera:WorldToViewportPoint(partA.Position); local posB, onScreenB = camera:WorldToViewportPoint(partB.Position)
-                    if posA.Z > 0 and posB.Z > 0 and (onScreenA or onScreenB) then updateLine(line, Vector2.new(posA.X, posA.Y), Vector2.new(posB.X, posB.Y)) else line.Visible = false end
-                else line.Visible = false end
-            end
-        elseif PlayerLines[player] then for _, line in ipairs(PlayerLines[player]) do line.Visible = false end end
-    end
-end))
-
-local espObjects = {}
-local function isTeammate(plr) return localPlayer.Team and plr.Team == localPlayer.Team end
-local function attachESP(plr)
-    if unloaded or plr == localPlayer or not plr.Character or isTeammate(plr) then return end
-    if espObjects[plr] then if espObjects[plr].hl then espObjects[plr].hl:Destroy() end; if espObjects[plr].tag then espObjects[plr].tag:Destroy() end; if espObjects[plr].box1 then espObjects[plr].box1:Destroy() end; if espObjects[plr].box2 then espObjects[plr].box2:Destroy() end; espObjects[plr] = nil end
-    if not state.espEnabled then return end
-    local char = plr.Character; local hum = char:FindFirstChildOfClass("Humanoid"); if not hum then return end; local data = {}
-    if state.espChams then local hl = Instance.new("Highlight"); hl.FillColor = state.espColor; hl.OutlineColor = state.espColor; hl.FillTransparency = 0.5; hl.OutlineTransparency = 0; hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop; hl.Adornee = char; hl.Parent = parentGui; data.hl = hl end
-    local head = char:FindFirstChild("Head")
-    if head then
-        local tag = Instance.new("BillboardGui"); tag.Size = UDim2.new(0, 140, 0, 50); tag.StudsOffset = Vector3.new(0, 2.5, 0); tag.AlwaysOnTop = true; tag.Adornee = head; tag.Parent = parentGui; data.tag = tag
-        if state.espNames then local lbl = Instance.new("TextLabel"); lbl.Size = UDim2.new(1, 0, 0, 14); lbl.BackgroundTransparency = 1; lbl.Text = plr.DisplayName; lbl.TextColor3 = state.espColor; lbl.TextStrokeTransparency = 0; lbl.Font = Enum.Font.GothamBold; lbl.TextSize = 12; lbl.Parent = tag end
-        if state.espDistance then local dist = Instance.new("TextLabel"); dist.Name = "DistLbl"; dist.Size = UDim2.new(1, 0, 0, 12); dist.Position = UDim2.new(0, 0, 0, 14); dist.BackgroundTransparency = 1; dist.TextColor3 = Color3.fromRGB(200,200,200); dist.TextStrokeTransparency = 0; dist.Font = Enum.Font.GothamBold; dist.TextSize = 11; dist.Parent = tag end
-        if state.espHealth then local hp = Instance.new("Frame"); hp.Name = "HP"; hp.Size = UDim2.new(0, 2, 0.6, 0); hp.Position = UDim2.new(0, -8, 0.2, 0); hp.BackgroundColor3 = state.espHpColor; hp.Parent = tag end
-        if state.espArmor then local ar = Instance.new("Frame"); ar.Name = "AR"; ar.Size = UDim2.new(0, 2, 0.6, 0); ar.Position = UDim2.new(0, -14, 0.2, 0); ar.BackgroundColor3 = state.espArmorColor; ar.Parent = tag end
-    end
-    if state.espBox then local box1 = Instance.new("SelectionBox"); box1.Adornee = char; box1.Color3 = state.espBoxColor; box1.LineThickness = 0.05; box1.Parent = parentGui; data.box1 = box1 end
-    if state.espBox2 then local box2 = Instance.new("Frame"); box2.BackgroundTransparency = 1; box2.BorderSizePixel = 0; box2.ZIndex = 2; box2.Visible = false; box2.Parent = ScreenGui; local stroke = Instance.new("UIStroke"); stroke.Color = state.espBox2Color; stroke.Thickness = 1; stroke.Parent = box2; data.box2 = box2 end
-    espObjects[plr] = data
+-- 1337 hit feedback ported into Shine. Uses confirmed replicated health loss after a local click.
+local HIT_SOUND_ID = "rbxassetid://160432334" -- оригинальный Hit Sound из 1337
+local SONIC_RING_SOUND_ID = "rbxassetid://111940732857414" -- ранее выбранный Sonic Ring
+local KILL_SOUND_ID = "rbxassetid://124823874897118" -- Killpop (previously chosen)
+local lastLocalShotAt = -10
+local hitMarkerTime, hitMarkerKill = -10, false
+local hitWatched = setmetatable({}, {__mode="k"})
+local hitLastHealth = setmetatable({}, {__mode="k"})
+local hitMarkerGui = Instance.new("Frame")
+hitMarkerGui.Name = "ShineHitMarker"
+hitMarkerGui.AnchorPoint = Vector2.new(0.5, 0.5)
+hitMarkerGui.Position = UDim2.fromScale(0.5, 0.5)
+hitMarkerGui.Size = UDim2.fromOffset(1, 1)
+hitMarkerGui.BackgroundTransparency = 1
+hitMarkerGui.Visible = false
+hitMarkerGui.ZIndex = 200
+hitMarkerGui.Parent = ScreenGui
+local hitMarkerArms = {
+    {x = -1, y = -1, rotation = 45},
+    {x =  1, y = -1, rotation = -45},
+    {x = -1, y =  1, rotation = -45},
+    {x =  1, y =  1, rotation = 45},
+}
+local hitMarkerStrokes = {}
+local hitMarkerTweens = {}
+local hitMarkerSerial = 0
+for i, arm in ipairs(hitMarkerArms) do
+    local stroke = Instance.new("Frame")
+    stroke.Name = "HitMarkerArm" .. i
+    stroke.AnchorPoint = Vector2.new(0.5, 0.5)
+    stroke.Size = UDim2.fromOffset(7, 2)
+    stroke.Position = UDim2.fromOffset(arm.x * 7, arm.y * 7)
+    stroke.Rotation = arm.rotation
+    stroke.BackgroundColor3 = state.hitColor
+    stroke.BorderSizePixel = 0
+    stroke.Visible = false
+    stroke.ZIndex = 201
+    stroke.Parent = hitMarkerGui
+    Instance.new("UICorner", stroke).CornerRadius = UDim.new(1, 0)
+    hitMarkerStrokes[i] = stroke
 end
-refreshAllESP = function() for plr in pairs(espObjects) do if espObjects[plr].hl then espObjects[plr].hl:Destroy() end; if espObjects[plr].tag then espObjects[plr].tag:Destroy() end; if espObjects[plr].box1 then espObjects[plr].box1:Destroy() end; if espObjects[plr].box2 then espObjects[plr].box2:Destroy() end end; table.clear(espObjects); if unloaded or not state.espEnabled then return end; for _, plr in ipairs(Players:GetPlayers()) do if plr ~= localPlayer then attachESP(plr) end end end
+local function showShineHitMarker(isKill)
+    if not state.hitMarkerEnabled then return end
+    hitMarkerSerial += 1
+    local serial = hitMarkerSerial
+    for _, tween in ipairs(hitMarkerTweens) do pcall(function() tween:Cancel() end) end
+    table.clear(hitMarkerTweens)
+    local color = isKill and Color3.fromRGB(255, 45, 58) or state.hitColor
+    local radius = math.clamp(state.hitMarkerSize, 4, 30)
+    local armLength = math.max(4, radius * 0.62)
+    local spread = radius * 0.62
+    hitMarkerGui.Visible = true
+    for i, stroke in ipairs(hitMarkerStrokes) do
+        local arm = hitMarkerArms[i]
+        stroke.Visible = true
+        stroke.BackgroundColor3 = color
+        stroke.BackgroundTransparency = 0
+        stroke.Size = UDim2.fromOffset(armLength, 2)
+        stroke.Position = UDim2.fromOffset(arm.x * spread, arm.y * spread)
+        local tween = TweenService:Create(stroke, TweenInfo.new(math.max(0.12, state.hitMarkerDuration), Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+            BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(arm.x * (spread + 3), arm.y * (spread + 3)),
+            Size = UDim2.fromOffset(math.max(2, armLength * 0.72), 1.5)
+        })
+        table.insert(hitMarkerTweens, tween)
+        tween:Play()
+    end
+    task.delay(math.max(0.12, state.hitMarkerDuration), function()
+        if hitMarkerSerial ~= serial then return end
+        if hitMarkerGui and hitMarkerGui.Parent then
+            hitMarkerGui.Visible = false
+            for _, stroke in ipairs(hitMarkerStrokes) do stroke.Visible = false end
+        end
+    end)
+end
+local function playShineFeedbackSound(id,volume)
+    local snd=Instance.new("Sound"); snd.SoundId=id; snd.Volume=volume or 1
+    snd.Parent=SoundService; snd:Play(); Debris:AddItem(snd,3)
+end
+local function onConfirmedHit(plr,hum,damage)
+    if unloaded or not state.hitEnabled or tick()-lastLocalShotAt>0.9 then return end
+    hitMarkerTime=tick(); hitMarkerKill=hum.Health<=0
+    showShineHitMarker(hitMarkerKill)
+    local char=plr.Character
+    if state.hitSoundEnabled then pcall(playShineFeedbackSound,HIT_SOUND_ID,1.5) end
+    if state.sonicRingEnabled then pcall(playShineFeedbackSound,SONIC_RING_SOUND_ID,1.0) end
+    if hitMarkerKill and state.killSoundEnabled then pcall(playShineFeedbackSound,KILL_SOUND_ID,1.2) end
+    if char and state.hitEffectEnabled then
+        pcall(function()
+            local old=char:FindFirstChild("ShineHitEffect"); if old then old:Destroy() end
+            local hl=Instance.new("Highlight"); hl.Name="ShineHitEffect"
+            hl.FillColor=hitMarkerKill and Color3.fromRGB(255,38,48) or state.hitColor
+            hl.OutlineColor=Color3.new(1,1,1); hl.FillTransparency=0.15; hl.OutlineTransparency=0
+            hl.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop; hl.Parent=char
+            TweenService:Create(hl,TweenInfo.new(state.hitMarkerDuration+0.2),{FillTransparency=1,OutlineTransparency=1}):Play()
+            Debris:AddItem(hl,state.hitMarkerDuration+0.35)
+        end)
+    end
+    local rootPart=char and char:FindFirstChild("HumanoidRootPart")
+    if rootPart and state.hitParticlesEnabled then
+        pcall(function()
+            local holder=Instance.new("Part"); holder.Anchored=true; holder.CanCollide=false
+            holder.CanQuery=false; holder.CanTouch=false; holder.Transparency=1; holder.Size=Vector3.one
+            holder.CFrame=rootPart.CFrame; holder.Parent=workspace
+            local emitter=Instance.new("ParticleEmitter"); emitter.Color=ColorSequence.new(hitMarkerKill and Color3.fromRGB(255,38,48) or state.hitColor)
+            emitter.LightEmission=1; emitter.Lifetime=NumberRange.new(0.3,0.6); emitter.Speed=NumberRange.new(8,16)
+            emitter.SpreadAngle=Vector2.new(180,180); emitter.Rate=0; emitter.Parent=holder; emitter:Emit(18)
+            Debris:AddItem(holder,1)
+        end)
+    end
+
+end
+addConn(UserInputService.InputBegan:Connect(function(input,processed)
+    if not processed and input.UserInputType==Enum.UserInputType.MouseButton1 then lastLocalShotAt=tick() end
+end))
+local function watchHitCharacter(plr,char)
+    if plr==localPlayer then return end
+    task.spawn(function()
+        local hum=char:WaitForChild("Humanoid",5)
+        if not hum or hitWatched[hum] then return end
+        hitWatched[hum]=true; hitLastHealth[hum]=hum.Health
+        addConn(hum.HealthChanged:Connect(function(h)
+            local old=hitLastHealth[hum] or h
+            if h<old then onConfirmedHit(plr,hum,old-h) end
+            hitLastHealth[hum]=h
+        end))
+    end)
+end
+local function watchHitPlayer(plr)
+    if plr==localPlayer then return end
+    if plr.Character then watchHitCharacter(plr,plr.Character) end
+    addConn(plr.CharacterAdded:Connect(function(char) watchHitCharacter(plr,char) end))
+end
+for _,plr in ipairs(Players:GetPlayers()) do watchHitPlayer(plr) end
+addConn(Players.PlayerAdded:Connect(watchHitPlayer))
+
+-- ESP: функциональная система перенесена с 1337, интерфейс shine сохранён.
+local DrawingNew = (type(Drawing) == "table" and Drawing.new) or nil
+local HAS_DRAWING = type(DrawingNew) == "function"
+local ESPDrawings = {}
+local ESPInitQueue = {}
+local ESP_BONES15 = {
+    {"Head","UpperTorso"},{"UpperTorso","LowerTorso"},
+    {"UpperTorso","LeftUpperArm"},{"LeftUpperArm","LeftLowerArm"},{"LeftLowerArm","LeftHand"},
+    {"UpperTorso","RightUpperArm"},{"RightUpperArm","RightLowerArm"},{"RightLowerArm","RightHand"},
+    {"LowerTorso","LeftUpperLeg"},{"LeftUpperLeg","LeftLowerLeg"},{"LeftLowerLeg","LeftFoot"},
+    {"LowerTorso","RightUpperLeg"},{"RightUpperLeg","RightLowerLeg"},{"RightLowerLeg","RightFoot"}
+}
+local ESP_BONES6 = {
+    {"Head","Torso"},{"Torso","Left Arm"},{"Torso","Right Arm"},{"Torso","Left Leg"},{"Torso","Right Leg"}
+}
+local ESP_CORNERS, ESP_EDGES = {}, {}
+for xi=0,1 do for yi=0,1 do for zi=0,1 do
+    ESP_CORNERS[#ESP_CORNERS+1] = Vector3.new(xi*2-1, yi*2-1, zi*2-1)
+end end end
+for i=0,7 do for _,bit in ipairs({1,2,4}) do
+    if math.floor(i/bit)%2==0 then ESP_EDGES[#ESP_EDGES+1]={i+1,i+bit+1} end
+end end
+
+local function espNew(kind, props)
+    if not HAS_DRAWING then return {Visible=false, Remove=function() end, __fake=true} end
+    local ok, obj = pcall(DrawingNew, kind)
+    if not ok or not obj then return {Visible=false, Remove=function() end, __fake=true} end
+    for k,v in pairs(props or {}) do pcall(function() obj[k]=v end) end
+    return obj
+end
+local function espColor(c) return c end
+local function espHide(data)
+    if not data then return end
+    for _,obj in pairs(data) do
+        if type(obj)=="table" and obj.Remove==nil then
+            for _,line in pairs(obj) do pcall(function() line.Visible=false end) end
+        else pcall(function() obj.Visible=false end) end
+    end
+end
+local function espRemove(plr)
+    local data=ESPDrawings[plr]
+    if not data then return end
+    for _,obj in pairs(data) do
+        if type(obj)=="table" and obj.Remove==nil then
+            for _,line in pairs(obj) do pcall(function() line:Remove() end) end
+        else pcall(function() obj:Remove() end) end
+    end
+    ESPDrawings[plr]=nil
+end
+local function espEnsure(plr)
+    if ESPDrawings[plr] then return end
+    local d={}
+    d.Box2D=espNew("Square",{Visible=false,Thickness=1,Color=state.espBox2Color,Filled=false,Transparency=1})
+    d.Box3D={}
+    for i=1,#ESP_EDGES do d.Box3D[i]=espNew("Line",{Visible=false,Thickness=1,Color=state.espBoxColor,Transparency=1}) end
+    d.Name=espNew("Text",{Visible=false,Size=14,Color=state.espColor,Center=true,Outline=true,Font=2})
+    d.Distance=espNew("Text",{Visible=false,Size=13,Color=state.espColor,Center=true,Outline=true,Font=2})
+    d.Tracer=espNew("Line",{Visible=false,Thickness=1,Color=state.espTracerColor,Transparency=1})
+    d.Health=espNew("Square",{Visible=false,Filled=true,Color=Color3.new(0,1,0),Transparency=1})
+    d.HealthOutline=espNew("Square",{Visible=false,Filled=false,Color=Color3.new(0,0,0),Thickness=1})
+    d.Skeleton={}
+    for _,bones in ipairs({ESP_BONES15,ESP_BONES6}) do
+        for _,pair in ipairs(bones) do d.Skeleton[pair[1]..pair[2]]=espNew("Line",{Visible=false,Thickness=state.espSkeletonThickness,Color=state.espSkeletonColor,Transparency=1}) end
+    end
+    ESPDrawings[plr]=d
+end
+
+local function espAlive(plr)
+    local char=plr and plr.Character
+    local hum=char and char:FindFirstChildOfClass("Humanoid")
+    return char and hum and hum.Health>0 and char:FindFirstChild("HumanoidRootPart")
+end
+local function espPickColor(base)
+    if state.espRainbow then return Color3.fromHSV((tick() * 0.25) % 1, 0.9, 1) end
+    return base
+end
+
+local function espRenderPlayer(plr,d,localRoot,viewport,cam)
+    local char=plr.Character
+    if not espAlive(plr) then return false end
+    local root=char:FindFirstChild("HumanoidRootPart")
+    local hum=char:FindFirstChildOfClass("Humanoid")
+    if not root or not hum then return false end
+    local distance=localRoot and (root.Position-localRoot.Position).Magnitude or 0
+    local okBB,boxCF,boxSize=pcall(function() return char:GetBoundingBox() end)
+    if not okBB or not boxCF or not boxSize then return false end
+    local half=boxSize/2
+    local points={}; local anyFront,allFront=false,true
+    local minX,minY,maxX,maxY=math.huge,math.huge,-math.huge,-math.huge
+    for i,signs in ipairs(ESP_CORNERS) do
+        local point=cam:WorldToViewportPoint(boxCF:PointToWorldSpace(signs*half)); points[i]=point
+        if point.Z>0 then
+            anyFront=true; minX=math.min(minX,point.X); minY=math.min(minY,point.Y)
+            maxX=math.max(maxX,point.X); maxY=math.max(maxY,point.Y)
+        else allFront=false end
+    end
+    if not anyFront or maxX<0 or minX>viewport.X or maxY<0 or minY>viewport.Y then return false end
+    minX=math.clamp(minX,0,viewport.X); maxX=math.clamp(maxX,0,viewport.X)
+    minY=math.clamp(minY,0,viewport.Y); maxY=math.clamp(maxY,0,viewport.Y)
+    local w,h=maxX-minX,maxY-minY
+    local ok2d=allFront and w>=1 and h>=1
+
+    if state.espBox then
+        for i,edge in ipairs(ESP_EDGES) do
+            local a,b=points[edge[1]],points[edge[2]]; local line=d.Box3D[i]
+            if a.Z>0 and b.Z>0 then
+                line.From=Vector2.new(a.X,a.Y); line.To=Vector2.new(b.X,b.Y)
+                line.Color=espPickColor(state.espBoxColor); line.Thickness=1; line.Visible=true
+            else line.Visible=false end
+        end
+    else for _,line in ipairs(d.Box3D) do line.Visible=false end end
+
+    if state.espBox2 and ok2d then
+        d.Box2D.Position=Vector2.new(minX,minY); d.Box2D.Size=Vector2.new(w,h)
+        d.Box2D.Color=espPickColor(state.espBox2Color); d.Box2D.Visible=true
+    else d.Box2D.Visible=false end
+
+    if state.espNames and ok2d then
+        d.Name.Text=plr.Name; d.Name.Position=Vector2.new(minX+w/2,minY-18)
+        d.Name.Color=espPickColor(state.espColor); d.Name.Visible=true
+    else d.Name.Visible=false end
+    if state.espDistance and ok2d then
+        d.Distance.Text=math.floor(distance).."m"
+        d.Distance.Position=Vector2.new(minX+w/2,minY+h+(state.espHealth and 11 or 4))
+        d.Distance.Color=espPickColor(state.espColor); d.Distance.Visible=true
+    else d.Distance.Visible=false end
+
+    if state.espTracers and ok2d then
+        local origin=Vector2.new(viewport.X/2,viewport.Y)
+        d.Tracer.From=origin; d.Tracer.To=Vector2.new(minX+w/2,minY+h)
+        d.Tracer.Color=espPickColor(state.espTracerColor); d.Tracer.Thickness=1; d.Tracer.Visible=true
+    else d.Tracer.Visible=false end
+
+    local hp=math.clamp(hum.Health/math.max(hum.MaxHealth,1),0,1)
+    if state.espHealth and ok2d then
+        -- Horizontal health bar spanning the player's ESP box width.
+        local barY=minY+h+2
+        local barHeight=3
+        d.Health.Size=Vector2.new(math.max(0,w*hp),barHeight)
+        d.Health.Position=Vector2.new(minX,barY)
+        d.Health.Color=state.espRainbow and espPickColor(state.espHpColor) or Color3.new(1-hp,hp,0); d.Health.Visible=true
+        d.HealthOutline.Size=Vector2.new(w,barHeight)
+        d.HealthOutline.Position=Vector2.new(minX,barY)
+        d.HealthOutline.Visible=true
+    else d.Health.Visible=false; d.HealthOutline.Visible=false end
+
+    for _,line in pairs(d.Skeleton) do line.Visible=false end
+    if state.espSkeleton then
+        local bones=char:FindFirstChild("UpperTorso") and ESP_BONES15 or ESP_BONES6
+        for _,pair in ipairs(bones) do
+            local partA,charPartB=char:FindFirstChild(pair[1]),char:FindFirstChild(pair[2])
+            local line=d.Skeleton[pair[1]..pair[2]]
+            if line and partA and charPartB then
+                local a=cam:WorldToViewportPoint(partA.Position); local b=cam:WorldToViewportPoint(charPartB.Position)
+                if a.Z>0 and b.Z>0 then
+                    line.From=Vector2.new(a.X,a.Y); line.To=Vector2.new(b.X,b.Y)
+                    line.Color=espPickColor(state.espSkeletonColor); line.Thickness=state.espSkeletonThickness; line.Visible=true
+                end
+            end
+        end
+    end
+    return true
+end
+
+local function espSetChams(plr,enabled)
+    local char=plr.Character
+    if not char then return end
+    local highlight=char:FindFirstChild("shine1337ESP")
+    if enabled and espAlive(plr) then
+        if not highlight then highlight=Instance.new("Highlight"); highlight.Name="shine1337ESP"; highlight.Parent=char end
+        highlight.Adornee=char; highlight.FillColor=espPickColor(state.espColor); highlight.OutlineColor=espPickColor(state.espColor)
+        highlight.FillTransparency=0.5; highlight.OutlineTransparency=0; highlight.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop
+    elseif highlight then highlight:Destroy() end
+end
+
+refreshAllESP=function()
+    for plr in pairs(ESPDrawings) do espRemove(plr) end
+    if unloaded or not state.espEnabled then
+        for _,plr in ipairs(Players:GetPlayers()) do espSetChams(plr,false) end
+        return
+    end
+    for _,plr in ipairs(Players:GetPlayers()) do
+        if plr~=localPlayer then espEnsure(plr) end
+    end
+end
+for _,plr in ipairs(Players:GetPlayers()) do if plr~=localPlayer then ESPInitQueue[#ESPInitQueue+1]=plr end end
+addConn(Players.PlayerAdded:Connect(function(plr) if plr~=localPlayer then ESPInitQueue[#ESPInitQueue+1]=plr end end))
+addConn(Players.PlayerRemoving:Connect(function(plr) espRemove(plr) end))
+addConn(RunService.Heartbeat:Connect(function()
+    if not state.espEnabled then return end
+    for _=1,5 do local plr=table.remove(ESPInitQueue,1); if plr then espEnsure(plr) else break end end
+end))
 addConn(RunService.RenderStepped:Connect(function()
+    camera=workspace.CurrentCamera or camera
     if unloaded then return end
-    local myHRP = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
-    for plr, data in pairs(espObjects) do
-        local char = plr.Character
-        if char and char:FindFirstChild("HumanoidRootPart") and myHRP then
-            local hum = char:FindFirstChildOfClass("Humanoid"); local hrp = char.HumanoidRootPart; local head = char:FindFirstChild("Head")
-            if data.tag then local hp = data.tag:FindFirstChild("HP"); if hp and hum and hum.MaxHealth > 0 then local r = math.clamp(hum.Health / hum.MaxHealth, 0, 1); hp.Size = UDim2.new(0, 2, 0.6 * r, 0); hp.Position = UDim2.new(0, -8, 0.2 + 0.6 * (1 - r), 0) end; local dist = data.tag:FindFirstChild("DistLbl"); if dist then dist.Text = string.format("[%d m]", math.floor((myHRP.Position - hrp.Position).Magnitude)) end end
-            if data.box2 and state.espEnabled and state.espBox2 then
-                local ok, boxCF, boxSize = pcall(function() return char:GetBoundingBox() end)
-                if ok and boxCF and boxSize then
-                    local hx, hy, hz = boxSize.X * 0.5, boxSize.Y * 0.5, boxSize.Z * 0.5
-                    local corners = {
-                        Vector3.new(-hx,-hy,-hz), Vector3.new(-hx,-hy,hz), Vector3.new(-hx,hy,-hz), Vector3.new(-hx,hy,hz),
-                        Vector3.new(hx,-hy,-hz), Vector3.new(hx,-hy,hz), Vector3.new(hx,hy,-hz), Vector3.new(hx,hy,hz)
-                    }
-                    local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
-                    local frontCount = 0
-                    for _, corner in ipairs(corners) do
-                        local worldPoint = boxCF:PointToWorldSpace(corner)
-                        local screenPoint = camera:WorldToViewportPoint(worldPoint)
-                        if screenPoint.Z > 0 then
-                            frontCount += 1
-                            minX = math.min(minX, screenPoint.X); minY = math.min(minY, screenPoint.Y)
-                            maxX = math.max(maxX, screenPoint.X); maxY = math.max(maxY, screenPoint.Y)
-                        end
-                    end
-                    local viewport = camera.ViewportSize
-                    if frontCount > 0 and maxX >= 0 and minX <= viewport.X and maxY >= 0 and minY <= viewport.Y then
-                        minX = math.clamp(minX, 0, viewport.X); maxX = math.clamp(maxX, 0, viewport.X)
-                        minY = math.clamp(minY, 0, viewport.Y); maxY = math.clamp(maxY, 0, viewport.Y)
-                        local width, height = math.max(2, maxX-minX), math.max(2, maxY-minY)
-                        data.box2.Position = UDim2.fromOffset(minX, minY)
-                        data.box2.Size = UDim2.fromOffset(width, height)
-                        data.box2.Visible = width > 2 and height > 2
-                    else data.box2.Visible = false end
-                else data.box2.Visible = false end
-            elseif data.box2 then data.box2.Visible = false end
-        elseif data.box2 then data.box2.Visible = false end
+    if not state.espEnabled or not HAS_DRAWING then
+        for _,d in pairs(ESPDrawings) do espHide(d) end
+        for _,plr in ipairs(Players:GetPlayers()) do if plr~=localPlayer then espSetChams(plr,false) end end
+        return
+    end
+    local cam=camera; local viewport=cam.ViewportSize
+    local myChar=localPlayer.Character; local localRoot=myChar and myChar:FindFirstChild("HumanoidRootPart")
+    for plr,d in pairs(ESPDrawings) do
+        local ok,shown=pcall(espRenderPlayer,plr,d,localRoot,viewport,cam)
+        if not ok or not shown then espHide(d) end
+        espSetChams(plr,state.espChams)
     end
 end))
 
@@ -1049,6 +1506,131 @@ addConn(RunService.RenderStepped:Connect(function()
     flyGyro.CFrame = cam.CFrame
 end))
 
+-- 1337 visual/world functions: screen stretch, custom camera FOV/time and no-fall
+local originalCameraFov = camera.FieldOfView
+local originalClockTime = Lighting.ClockTime
+addConn(RunService.RenderStepped:Connect(function()
+    if unloaded then return end
+    camera = workspace.CurrentCamera or camera
+    if state.stretchEnabled then
+        local k = state.stretchY
+        camera.CFrame = camera.CFrame * CFrame.new(0, 0, 0, 1, 0, 0, 0, k, 0, 0, 0, 1)
+    end
+    if state.customFovEnabled then camera.FieldOfView = state.customFov
+    elseif not state.freecamEnabled then camera.FieldOfView = originalCameraFov end
+    if state.customTimeEnabled then Lighting.ClockTime = state.customTime end
+end))
+
+local function setupNoFall(char)
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+    addConn(hum.StateChanged:Connect(function(_, newState)
+        if state.noFallEnabled and newState == Enum.HumanoidStateType.Freefall then
+            hum:ChangeState(Enum.HumanoidStateType.Landed)
+        end
+    end))
+end
+if localPlayer.Character then setupNoFall(localPlayer.Character) end
+addConn(localPlayer.CharacterAdded:Connect(function(char)
+    task.wait(0.5)
+    if not unloaded then setupNoFall(char) end
+end))
+
+-- Freecam: hold RMB to rotate; release RMB to stop rotating. WASD + Space/Ctrl to move.
+local freecamActive = false
+local freecamPosition, freecamYaw, freecamPitch
+local freecamOldType, freecamOldSubject, freecamOldCFrame, freecamOldMouseBehavior, freecamOldMouseIcon
+local freecamRootPart, freecamOldAnchored, freecamHumanoid, freecamOldPlatformStand, freecamOldAutoRotate
+local freecamRmb = false
+setFreecam = function(enabled)
+    local cam = workspace.CurrentCamera
+    if enabled and not freecamActive and cam then
+        freecamActive = true
+        freecamOldType, freecamOldSubject = cam.CameraType, cam.CameraSubject
+        freecamOldCFrame = cam.CFrame
+        freecamOldMouseBehavior, freecamOldMouseIcon = UserInputService.MouseBehavior, UserInputService.MouseIconEnabled
+        freecamPosition = cam.CFrame.Position
+        -- Detach the camera from the character physically: keep the avatar fixed in place.
+        local character = localPlayer.Character
+        freecamRootPart = character and character:FindFirstChild("HumanoidRootPart")
+        freecamHumanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if freecamRootPart then
+            freecamOldAnchored = freecamRootPart.Anchored
+            freecamRootPart.Anchored = true
+        end
+        if freecamHumanoid then
+            freecamOldPlatformStand = freecamHumanoid.PlatformStand
+            freecamOldAutoRotate = freecamHumanoid.AutoRotate
+            freecamHumanoid.PlatformStand = true
+            freecamHumanoid.AutoRotate = false
+        end
+        local look = cam.CFrame.LookVector
+        freecamYaw = math.atan2(-look.X, -look.Z)
+        freecamPitch = math.asin(math.clamp(look.Y, -1, 1))
+        cam.CameraType = Enum.CameraType.Scriptable
+        UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+        UserInputService.MouseIconEnabled = true
+    elseif not enabled and freecamActive then
+        freecamActive = false; freecamRmb = false
+        if cam then
+            cam.CameraType = freecamOldType or Enum.CameraType.Custom
+            cam.CameraSubject = freecamOldSubject or (localPlayer.Character and localPlayer.Character:FindFirstChildOfClass("Humanoid"))
+            if freecamOldCFrame then cam.CFrame = freecamOldCFrame end
+        end
+        UserInputService.MouseBehavior = freecamOldMouseBehavior or Enum.MouseBehavior.Default
+        UserInputService.MouseIconEnabled = freecamOldMouseIcon ~= false
+        if freecamRootPart and freecamRootPart.Parent then
+            freecamRootPart.Anchored = freecamOldAnchored == true
+        end
+        if freecamHumanoid and freecamHumanoid.Parent then
+            freecamHumanoid.PlatformStand = freecamOldPlatformStand == true
+            if freecamOldAutoRotate ~= nil then freecamHumanoid.AutoRotate = freecamOldAutoRotate end
+        end
+        freecamRootPart, freecamHumanoid = nil, nil
+        freecamOldAnchored, freecamOldPlatformStand, freecamOldAutoRotate = nil, nil, nil
+    end
+end
+addConn(UserInputService.InputBegan:Connect(function(input, processed)
+    if not freecamActive then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton2 then
+        freecamRmb = true
+        UserInputService.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition
+        UserInputService.MouseIconEnabled = false
+    end
+end))
+addConn(UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton2 and freecamActive then
+        freecamRmb = false
+        UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+        UserInputService.MouseIconEnabled = true
+    end
+end))
+addConn(UserInputService.InputChanged:Connect(function(input)
+    if freecamActive and freecamRmb and input.UserInputType == Enum.UserInputType.MouseMovement then
+        local delta = input.Delta
+        freecamYaw = freecamYaw - delta.X * 0.0025
+        freecamPitch = math.clamp(freecamPitch - delta.Y * 0.0025, math.rad(-89), math.rad(89))
+    end
+end))
+addConn(RunService.RenderStepped:Connect(function(dt)
+    if not freecamActive or unloaded then return end
+    local cam = workspace.CurrentCamera
+    if not cam then return end
+    local rotation = CFrame.fromOrientation(freecamPitch, freecamYaw, 0)
+    local move = Vector3.zero
+    if not UserInputService:GetFocusedTextBox() then
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then move += rotation.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then move -= rotation.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then move += rotation.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then move -= rotation.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.Space) or UserInputService:IsKeyDown(Enum.KeyCode.E) then move += Vector3.yAxis end
+        if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.Q) then move -= Vector3.yAxis end
+    end
+    if move.Magnitude > 0 then freecamPosition += move.Unit * 60 * math.min(dt, 0.1) end
+    cam.CameraType = Enum.CameraType.Scriptable
+    cam.CFrame = CFrame.new(freecamPosition) * rotation
+end))
+
 local currentLockedPart, lastTargetTime = nil, 0
 local function isFriendlyTarget(plr)
     return plr ~= localPlayer and localPlayer.Team ~= nil and plr.Team == localPlayer.Team
@@ -1086,10 +1668,6 @@ addConn(RunService.RenderStepped:Connect(function()
     end
     if currentLockedPart then
         local targetPosition = currentLockedPart.Position
-        if state.predictionEnabled then
-            local targetRoot = currentLockedPart.Parent:FindFirstChild("HumanoidRootPart")
-            if targetRoot then targetPosition += targetRoot.AssemblyLinearVelocity * 0.12 end
-        end
         local goal = CFrame.lookAt(camera.CFrame.Position, targetPosition)
         camera.CFrame = camera.CFrame:Lerp(goal, math.clamp(state.smooth, 0.01, 1))
     end
@@ -1169,7 +1747,10 @@ addConn(Players.PlayerAdded:Connect(function(plr)
     addConn(plr.CharacterAdded:Connect(function() task.wait(0.25); if refreshAllESP then refreshAllESP() end end))
     if refreshAllESP then refreshAllESP() end
 end))
-addConn(Players.PlayerRemoving:Connect(function() if refreshAllESP then refreshAllESP() end end))
+addConn(Players.PlayerRemoving:Connect(function(plr)
+    espRemove(plr)
+    if refreshAllESP then refreshAllESP() end
+end))
 
 local isOpen = true
 addConn(UserInputService.InputBegan:Connect(function(input, processed)
@@ -1216,8 +1797,8 @@ addConn(UserInputService.InputBegan:Connect(function(input, processed)
     end
     if not processed and input.KeyCode == state.menuKey then
         isOpen = not isOpen
-        if isOpen then root.Visible = true; uiScale.Scale = 0.94; TweenService:Create(uiScale, TWEEN_SMOOTH, {Scale=1}):Play(); if bgMusic and bgMusic.SoundId ~= "" then bgMusic:Resume() end
-        else if bgMusic and bgMusic.IsPlaying then bgMusic:Pause() end; local closeTween = TweenService:Create(uiScale, TWEEN_FAST, {Scale=0.94}); closeTween:Play(); closeTween.Completed:Once(function() if not isOpen and root then root.Visible=false end end) end
+        if isOpen then root.Visible = true; uiScale.Scale = 0.94; TweenService:Create(uiScale, TWEEN_SMOOTH, {Scale=1}):Play()
+        else local closeTween = TweenService:Create(uiScale, TWEEN_FAST, {Scale=0.94}); closeTween:Play(); closeTween.Completed:Once(function() if not isOpen and root then root.Visible=false end end) end
     elseif not processed and state.invisKey ~= Enum.KeyCode.None and input.KeyCode == state.invisKey then
         state.invisEnabled = not state.invisEnabled
         local ch = localPlayer.Character
@@ -1240,6 +1821,14 @@ unloadShine = function()
     state.clickTpEnabled = false
     state.speedEnabled = false
     state.jumpEnabled = false
+    state.freecamEnabled = false
+    state.stretchEnabled = false
+    state.customFovEnabled = false
+    state.customTimeEnabled = false
+    state.noFallEnabled = false
+    pcall(function() if setFreecam then setFreecam(false) end end)
+    pcall(function() if workspace.CurrentCamera then workspace.CurrentCamera.FieldOfView = originalCameraFov end end)
+    pcall(function() Lighting.ClockTime = originalClockTime end)
 
     -- Stop movement controllers and restore character properties.
     pcall(function() ToggleFly(false) end)
@@ -1278,10 +1867,12 @@ unloadShine = function()
     end)
 
     -- Stop audio, disconnect all registered runtime listeners, and remove ESP/UI.
-    pcall(function() if bgMusic then bgMusic:Stop(); bgMusic:Destroy(); bgMusic=nil end end)
     for _, connection in ipairs(connections) do pcall(function() connection:Disconnect() end) end
     table.clear(connections)
-    pcall(function() if refreshAllESP then refreshAllESP() end end)
+    pcall(function()
+        for plr in pairs(ESPDrawings) do espRemove(plr) end
+        for _, plr in ipairs(Players:GetPlayers()) do espSetChams(plr, false) end
+    end)
     pcall(function() if TerminalGui then TerminalGui:Destroy() end end)
     pcall(function() if ScreenGui then ScreenGui:Destroy() end end)
     pcall(function()
@@ -1294,12 +1885,11 @@ unloadShine = function()
 end
 
 task.spawn(function()
-    playTerminalSequence("SHINE // INITIALIZING INTERFACE...", 1.2, function()
+    playTerminalSequence("Вас приветствует shine!", 1.2, function()
         if unloaded then return end
         root.Visible = true
         uiScale.Scale = 0.92
         TweenService:Create(uiScale, TWEEN_SMOOTH, {Scale = 1}):Play()
         if refreshAllESP then refreshAllESP() end
-        if bgMusic and bgMusic.SoundId ~= "" then bgMusic:Play() end
     end)
 end)
