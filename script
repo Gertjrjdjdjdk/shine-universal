@@ -24,7 +24,7 @@ local function GetGuiParent()
 end
 local parentGui = GetGuiParent()
 
-for _, name in ipairs({ "shine_1337_gui", "shine_terminal", "Cyber1337NotchedUI" }) do
+for _, name in ipairs({ "shine_main_gui", "shine_terminal", "shine_legacy_gui" }) do
     local old = parentGui:FindFirstChild(name)
     if old then old:Destroy() end
 end
@@ -37,12 +37,11 @@ local state = {
     espEnabled = true, espChams = true, espSkeleton = true, espNames = true, espBox = true, espBox2 = true,
     espHealth = true, espDistance = true, espArmor = true, espTracers = false, espTracerColor = Color3.fromRGB(255,255,255),
     espRainbow = false, espGlowRainbow = false,
-    hitEnabled = true, hitMarkerEnabled = true, hitSoundEnabled = false, killSoundEnabled = true, hitEffectEnabled = true,
-    hitParticlesEnabled = true, sonicRingEnabled = true, hitMarkerSize = 10, hitMarkerDuration = 0.5,
+    hitEnabled = true, hitMarkerEnabled = true, hitSoundEnabled = false, killSoundEnabled = true, deathSoundEnabled = true, hitSoundChoice = 1, killSoundChoice = 1, deathSoundId = "118749295456779", hitEffectEnabled = true,
+    hitParticlesEnabled = true, sonicRingEnabled = false, hitMarkerSize = 10, hitMarkerDuration = 0.5,
     hitColor = Color3.fromRGB(255,255,255),
+    contrastEnabled = false, contrastValue = 0.15,
     stretchEnabled = false, stretchY = 0.7, customFovEnabled = false, customFov = 70, customTimeEnabled = false, customTime = 14, noFallEnabled = false,
-    spinBotEnabled = false, spinBotSpeed = 50,
-    hitboxEnabled = false, hitboxSize = 50, hitboxTransparency = 0.7, hitboxColor = Color3.fromRGB(0, 80, 255),
     speedEnabled = false, speedValue = 16, jumpEnabled = false, jumpValue = 50,
     noclipEnabled = false, flyEnabled = false, vehSpeedBoost = false, vehMaxSpeed = 200,
     playerBinds = { WalkSpeed = Enum.KeyCode.None, JumpPower = Enum.KeyCode.None, Noclip = Enum.KeyCode.None, Flight = Enum.KeyCode.None, ClickTeleport = Enum.KeyCode.None, LocalInvisibility = Enum.KeyCode.None },
@@ -55,7 +54,6 @@ local state = {
 }
 
 local unloaded = false
-local spinAngle = 0
 local refreshAllESP
 local setMatteFPSBoost
 local setFreecam
@@ -63,7 +61,7 @@ local connections = {}
 local function addConn(c) table.insert(connections, c); return c end
 
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "shine_1337_gui"; ScreenGui.ResetOnSpawn = false; ScreenGui.IgnoreGuiInset = true; ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling; ScreenGui.Parent = parentGui
+ScreenGui.Name = "shine_main_gui"; ScreenGui.ResetOnSpawn = false; ScreenGui.IgnoreGuiInset = true; ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling; ScreenGui.Parent = parentGui
 
 local TerminalGui = Instance.new("ScreenGui")
 TerminalGui.Name = "shine_terminal"; TerminalGui.ResetOnSpawn = false; TerminalGui.IgnoreGuiInset = true; TerminalGui.DisplayOrder = 100; TerminalGui.Parent = parentGui
@@ -596,20 +594,90 @@ local function addCapsuleToggle(gridParent, text, defaultOn, cb, trackInHud, bin
 end
 
 local function addSlider(gridParent, name, minVal, maxVal, defaultVal, suffix, onChanged)
-    local box = Instance.new("Frame"); box.BackgroundColor3 = THEME.CardBg; box.BorderSizePixel = 0; box.ZIndex = 4; box.Parent = gridParent
+    local span = math.max(0.0001, maxVal - minVal)
+    local initial = math.clamp(defaultVal, minVal, maxVal)
+    local box = Instance.new("Frame")
+    box.Name = "Slider_" .. tostring(name):gsub("[^%w]", "")
+    box.LayoutOrder = nextOrder()
+    box.Size = UDim2.new(1, 0, 0, 44)
+    box.BackgroundColor3 = THEME.CardBg
+    box.BorderSizePixel = 0
+    box.ZIndex = 4
+    box.Parent = gridParent
     Instance.new("UICorner", box).CornerRadius = UDim.new(0, 12)
-    local fill = Instance.new("Frame"); fill.Size = UDim2.new((defaultVal - minVal) / (maxVal - minVal), 0, 1, 0); fill.BackgroundColor3 = THEME.NeonBlue; fill.BackgroundTransparency = 0.65; fill.BorderSizePixel = 0; fill.ZIndex = 4; fill.Parent = box
-    Instance.new("UICorner", fill).CornerRadius = UDim.new(0, 12); table.insert(neonRefs, { Obj = fill, Prop = "BackgroundColor3" })
-    local title = Instance.new("TextLabel"); title.Size = UDim2.new(0.55, 0, 1, 0); title.Position = UDim2.fromOffset(12, 0); title.BackgroundTransparency = 1; title.Text = name; title.Font = Enum.Font.GothamMedium; title.TextSize = 12; title.TextColor3 = THEME.Text; title.TextXAlignment = Enum.TextXAlignment.Left; title.ZIndex = 5; title.Parent = box
-    local valLabel = Instance.new("TextLabel"); valLabel.Size = UDim2.new(0.45, -12, 1, 0); valLabel.Position = UDim2.fromScale(0.55, 0); valLabel.BackgroundTransparency = 1; valLabel.Text = string.format("%.1f%s", defaultVal, suffix or ""); valLabel.Font = Enum.Font.GothamSemibold; valLabel.TextSize = 12; valLabel.TextColor3 = THEME.Text; valLabel.TextXAlignment = Enum.TextXAlignment.Right; valLabel.ZIndex = 5; valLabel.Parent = box
-    local dragging = false
-    local function update(inputX) local rel = math.clamp((inputX - box.AbsolutePosition.X) / box.AbsoluteSize.X, 0, 1); TweenService:Create(fill, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.new(rel, 0, 1, 0) }):Play(); local val = minVal + (maxVal - minVal) * rel; valLabel.Text = string.format("%.1f%s", val, suffix or ""); if onChanged then onChanged(val) end end
-    box.InputBegan:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = true; update(input.Position.X) end end)
-    addConn(UserInputService.InputChanged:Connect(function(input) if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then update(input.Position.X) end end))
-    addConn(UserInputService.InputEnded:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end end))
-end
+    local outline = Instance.new("UIStroke", box)
+    outline.Color = THEME.StrokeDark
+    outline.Thickness = 1
 
--- RGB controls in the same simple R / G / B slider layout as 1337.
+    local title = Instance.new("TextLabel")
+    title.Size = UDim2.new(0.68, -12, 0, 20)
+    title.Position = UDim2.fromOffset(12, 3)
+    title.BackgroundTransparency = 1
+    title.Text = name
+    title.Font = Enum.Font.GothamMedium
+    title.TextSize = 12
+    title.TextColor3 = THEME.Text
+    title.TextXAlignment = Enum.TextXAlignment.Left
+    title.ZIndex = 6
+    title.Parent = box
+
+    local valLabel = Instance.new("TextLabel")
+    valLabel.Size = UDim2.new(0.32, -12, 0, 20)
+    valLabel.Position = UDim2.new(0.68, 0, 0, 3)
+    valLabel.BackgroundTransparency = 1
+    valLabel.Text = string.format("%.2f%s", initial, suffix or "")
+    valLabel.Font = Enum.Font.GothamSemibold
+    valLabel.TextSize = 11
+    valLabel.TextColor3 = THEME.NeonBlue
+    valLabel.TextXAlignment = Enum.TextXAlignment.Right
+    valLabel.ZIndex = 6
+    valLabel.Parent = box
+
+    local track = Instance.new("Frame")
+    track.Name = "Track"
+    track.Position = UDim2.new(0, 12, 0, 29)
+    track.Size = UDim2.new(1, -24, 0, 5)
+    track.BackgroundColor3 = THEME.MainBg
+    track.BorderSizePixel = 0
+    track.ZIndex = 5
+    track.Parent = box
+    Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
+
+    local fill = Instance.new("Frame")
+    fill.Name = "Fill"
+    fill.Size = UDim2.new((initial - minVal) / span, 0, 1, 0)
+    fill.BackgroundColor3 = THEME.NeonBlue
+    fill.BorderSizePixel = 0
+    fill.ZIndex = 6
+    fill.Parent = track
+    Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
+    table.insert(neonRefs, { Obj = fill, Prop = "BackgroundColor3" })
+
+    local dragging = false
+    local function update(inputX)
+        local width = math.max(1, track.AbsoluteSize.X)
+        local rel = math.clamp((inputX - track.AbsolutePosition.X) / width, 0, 1)
+        fill.Size = UDim2.new(rel, 0, 1, 0)
+        local value = minVal + span * rel
+        valLabel.Text = string.format("%.2f%s", value, suffix or "")
+        if onChanged then onChanged(value) end
+    end
+    box.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            update(input.Position.X)
+        end
+    end)
+    addConn(UserInputService.InputChanged:Connect(function(input)
+        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+            update(input.Position.X)
+        end
+    end))
+    addConn(UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+    end))
+end
+-- RGB controls in the same simple R / G / B slider layout.
 local function addRGBControls(parent, title, initialColor, callback)
     addSectionHeader(parent, title .. " — RGB")
     local preview = Instance.new("Frame")
@@ -769,8 +837,8 @@ silentPartButton.MouseButton1Click:Connect(function()
     playClickSound()
 end)
 addSectionHeader(silentPage, "Weapon integration required: connect these settings to your game's firing LocalScript and server validation.")
-addSectionHeader(triggerPage, "Auto-Trigger отсутствует в исходном raw-скрипте")
-addSectionHeader(damagePage, "Damage UI отсутствует в исходном raw-скрипте")
+addSectionHeader(triggerPage, "Auto-Trigger пока не реализован")
+addSectionHeader(damagePage, "Damage UI пока не реализован")
 
 local visualsPage = createScrollPage(false)
 addMasterSwitch(visualsPage, "Visuals Overlay", state.espEnabled, function(v) state.espEnabled = v; if refreshAllESP then refreshAllESP() end end)
@@ -791,47 +859,37 @@ addRGBControls(visualsPage, "ESP / Name / Chams Color", state.espColor, function
 addRGBControls(visualsPage, "2D Box Color", state.espBox2Color, function(c) state.espBox2Color = c; if refreshAllESP then refreshAllESP() end end)
 addRGBControls(visualsPage, "3D Box Color", state.espBoxColor, function(c) state.espBoxColor = c; if refreshAllESP then refreshAllESP() end end)
 addRGBControls(visualsPage, "Skeleton Color", state.espSkeletonColor, function(c) state.espSkeletonColor = c end)
-addSectionHeader(visualsPage, "1337 Hit Feedback")
+
+-- Contrast effect with cleanup on unload.
+local shineContrastEffect = Instance.new("ColorCorrectionEffect")
+shineContrastEffect.Name = "Shine_Contrast"
+shineContrastEffect.Contrast = state.contrastValue
+shineContrastEffect.Enabled = state.contrastEnabled
+shineContrastEffect.Parent = Lighting
+addSectionHeader(visualsPage, "Visual Effects")
+local contrastGrid = createTwoColumnGrid(visualsPage)
+addCapsuleToggle(contrastGrid, "Contrast Boost", state.contrastEnabled, function(v)
+    state.contrastEnabled = v
+    shineContrastEffect.Enabled = v
+end)
+addSlider(visualsPage, "Contrast Intensity", -1, 1, state.contrastValue, "", function(v)
+    state.contrastValue = math.clamp(v, -1, 1)
+    shineContrastEffect.Contrast = state.contrastValue
+end)
+addSectionHeader(visualsPage, "Hit Feedback")
 local hitGrid = createTwoColumnGrid(visualsPage)
 addCapsuleToggle(hitGrid, "Hit Feedback Enabled", state.hitEnabled, function(v) state.hitEnabled = v end)
 addCapsuleToggle(hitGrid, "Hit Marker", state.hitMarkerEnabled, function(v) state.hitMarkerEnabled = v end)
-addCapsuleToggle(hitGrid, "Hit Sound · 1337 (Alt)", state.hitSoundEnabled, function(v) state.hitSoundEnabled = v end)
-addCapsuleToggle(hitGrid, "Sonic Ring", state.sonicRingEnabled, function(v) state.sonicRingEnabled = v end)
+addCapsuleToggle(hitGrid, "Hit Sound (Alt)", state.hitSoundEnabled, function(v) state.hitSoundEnabled = v end)
 addCapsuleToggle(hitGrid, "Kill Sound · Killpop", state.killSoundEnabled, function(v) state.killSoundEnabled = v end)
 addCapsuleToggle(hitGrid, "Hit Effect", state.hitEffectEnabled, function(v) state.hitEffectEnabled = v end)
 addCapsuleToggle(hitGrid, "Hit Particles", state.hitParticlesEnabled, function(v) state.hitParticlesEnabled = v end)
-addSlider(visualsPage, "Hit Marker Size", 4, 30, state.hitMarkerSize, "px", function(v) state.hitMarkerSize = v end)
+addSlider(visualsPage, "Hitmarker Size", 4, 40, state.hitMarkerSize, "px", function(v) state.hitMarkerSize = math.clamp(v, 4, 40) end)
 addSlider(visualsPage, "Hit Marker Duration", 0.2, 1.5, state.hitMarkerDuration, "s", function(v) state.hitMarkerDuration = v end)
 addRGBControls(visualsPage, "Hit Marker Color", state.hitColor, function(c) state.hitColor = c end)
 
 local playerPage = createScrollPage(false)
 addSectionHeader(playerPage, "Movement & Character")
-addSectionHeader(playerPage, "SpinBot")
-local spinBotGrid = createTwoColumnGrid(playerPage)
-addCapsuleToggle(spinBotGrid, "SpinBot", state.spinBotEnabled, function(v)
-    state.spinBotEnabled = v
-    if not v then spinAngle = 0 end
-end, true)
-local spinBotSliders = createTwoColumnGrid(playerPage)
-addSlider(spinBotSliders, "Spin Speed", 0, 100, state.spinBotSpeed, "", function(v)
-    state.spinBotSpeed = math.floor(v + 0.5)
-end)
-
-addSectionHeader(playerPage, "Hitbox Expander")
-local hitboxGrid = createTwoColumnGrid(playerPage)
-addCapsuleToggle(hitboxGrid, "Hitboxes Enabled", state.hitboxEnabled, function(v)
-    state.hitboxEnabled = v
-end, true)
-local hitboxSliders = createTwoColumnGrid(playerPage)
-addSlider(hitboxSliders, "Hitbox Size", 2, 50, state.hitboxSize, "", function(v)
-    state.hitboxSize = math.floor(v + 0.5)
-end)
-addSlider(hitboxSliders, "Transparency", 0, 1, state.hitboxTransparency, "", function(v)
-    state.hitboxTransparency = v
-end)
-addColorPicker(playerPage, "Hitbox Color", state.hitboxColor, function(color)
-    state.hitboxColor = color
-end)
 local plrGrid = createTwoColumnGrid(playerPage)
 local playerToggleSetters, playerBindButtons = {}, {}
 playerToggleSetters.WalkSpeed, playerBindButtons.WalkSpeed = addCapsuleToggle(plrGrid, "WalkSpeed", state.speedEnabled, function(v) state.speedEnabled = v; if localPlayer.Character and localPlayer.Character:FindFirstChild("Humanoid") then localPlayer.Character.Humanoid.WalkSpeed = v and state.speedValue or 16 end end, true, "WalkSpeed")
@@ -878,11 +936,185 @@ local setFpsSwitch = addMasterSwitch(fpsPage, "Matte FPS Boost", state.fpsBoost,
     state.fpsBoost = v
     if setMatteFPSBoost then setMatteFPSBoost(v) end
 end)
-addSectionHeader(fpsPage, "1337 Screen Stretch")
+addSectionHeader(fpsPage, "Screen Stretch")
 local stretchGrid = createTwoColumnGrid(fpsPage)
 addCapsuleToggle(stretchGrid, "Stretch Screen", state.stretchEnabled, function(v) state.stretchEnabled = v end, true)
 local stretchSliders = createTwoColumnGrid(fpsPage)
 addSlider(stretchSliders, "Stretch Amount", 0.3, 1.0, state.stretchY, "", function(v) state.stretchY = v end)
+addSectionHeader(fpsPage, "Sound Settings")
+local HIT_SOUND_OPTIONS = {
+    { name = "Hit Sound 1", id = "130243157994114" },
+    { name = "Hit Sound 2", id = "121566025787365" },
+    { name = "Punch Hit", id = "109316755832781" },
+    { name = "Punch Swing", id = "132176641904643" },
+    { name = "Punch Hit 2", id = "139795256698131" },
+    { name = "Metal Bat", id = "114303603199822" },
+    { name = "Clean Punch", id = "98408313317612" },
+    { name = "Realistic Punch", id = "119380975384107" },
+}
+local KILL_SOUND_OPTIONS = {
+    { name = "Killpop", id = "124823874897118" },
+    { name = "Kill Sound Effect", id = "78160779483835" },
+    { name = "Ultra Kill", id = "937885646" },
+    { name = "Shatter", id = "17405655409" },
+    { name = "Roblox Default", id = "134603827655529" },
+}
+local DEATH_SOUND_ID = "118749295456779"
+local activeShinePreview
+local function playSelectedShineSound(soundId, volume)
+    local id = tostring(soundId or ""):gsub("rbxassetid://", ""):gsub("%s", "")
+    if not id:match("^%d+$") then return false end
+
+    -- Stop the previous preview so selected sounds never overlap.
+    if activeShinePreview then
+        pcall(function() activeShinePreview:Stop(); activeShinePreview:Destroy() end)
+        activeShinePreview = nil
+    end
+
+    local sound = Instance.new("Sound")
+    sound.Name = "ShineSoundPreview"
+    sound.SoundId = "rbxassetid://" .. id
+    sound.Volume = volume or 1
+    sound.PlaybackSpeed = 1
+    sound.Looped = false
+    sound.Parent = SoundService
+    activeShinePreview = sound
+
+    local endedConn
+    endedConn = sound.Ended:Connect(function()
+        if endedConn then endedConn:Disconnect() end
+        if activeShinePreview == sound then activeShinePreview = nil end
+        if sound.Parent then sound:Destroy() end
+    end)
+
+    -- Do not destroy previews after an arbitrary 5 seconds: some assets are longer.
+    task.spawn(function()
+        local deadline = os.clock() + 10
+        while sound.Parent and not sound.IsLoaded and os.clock() < deadline do
+            task.wait(0.1)
+        end
+        if not sound.Parent or not sound.IsLoaded then
+            if activeShinePreview == sound then activeShinePreview = nil end
+            pcall(function() sound:Destroy() end)
+            return
+        end
+        pcall(function() SoundService:PlayLocalSound(sound) end)
+        -- Failsafe cleanup for blocked/invalid assets that never fire Ended.
+        task.delay(45, function()
+            if sound and sound.Parent then
+                if activeShinePreview == sound then activeShinePreview = nil end
+                pcall(function() sound:Stop(); sound:Destroy() end)
+            end
+        end)
+    end)
+    return true
+end
+local soundToggleGrid = createTwoColumnGrid(fpsPage)
+addCapsuleToggle(soundToggleGrid, "Hit Sound", state.hitSoundEnabled, function(v) state.hitSoundEnabled = v end)
+addCapsuleToggle(soundToggleGrid, "Death Sound", state.deathSoundEnabled, function(v) state.deathSoundEnabled = v end)
+local hitSoundChoiceButton = Instance.new("TextButton")
+hitSoundChoiceButton.LayoutOrder = nextOrder()
+hitSoundChoiceButton.Size = UDim2.new(1, 0, 0, 38)
+hitSoundChoiceButton.BackgroundColor3 = THEME.CardBg
+hitSoundChoiceButton.TextColor3 = THEME.Text
+hitSoundChoiceButton.Font = Enum.Font.GothamBold
+hitSoundChoiceButton.TextSize = 12
+hitSoundChoiceButton.AutoButtonColor = false
+hitSoundChoiceButton.Text = "HIT SOUND: " .. HIT_SOUND_OPTIONS[state.hitSoundChoice].name
+hitSoundChoiceButton.Parent = fpsPage
+Instance.new("UICorner", hitSoundChoiceButton).CornerRadius = UDim.new(0, 10)
+local hitSoundChoiceStroke = Instance.new("UIStroke", hitSoundChoiceButton)
+hitSoundChoiceStroke.Color = THEME.NeonBlue
+hitSoundChoiceStroke.Thickness = 1
+hitSoundChoiceButton.MouseButton1Click:Connect(function()
+    state.hitSoundChoice = (math.floor(tonumber(state.hitSoundChoice) or 1) % #HIT_SOUND_OPTIONS) + 1
+    local selected = HIT_SOUND_OPTIONS[state.hitSoundChoice]
+    hitSoundChoiceButton.Text = "HIT SOUND: " .. selected.name
+    -- Preview the newly selected hit sound immediately so the selection is verifiable.
+    playSelectedShineSound(selected.id, 1.5)
+end)
+local killSoundChoiceButton = Instance.new("TextButton")
+killSoundChoiceButton.LayoutOrder = nextOrder()
+killSoundChoiceButton.Size = UDim2.new(1, 0, 0, 38)
+killSoundChoiceButton.BackgroundColor3 = THEME.CardBg
+killSoundChoiceButton.TextColor3 = THEME.Text
+killSoundChoiceButton.Font = Enum.Font.GothamBold
+killSoundChoiceButton.TextSize = 12
+killSoundChoiceButton.AutoButtonColor = false
+killSoundChoiceButton.Text = "KILL SOUND: " .. KILL_SOUND_OPTIONS[state.killSoundChoice].name
+killSoundChoiceButton.Parent = fpsPage
+Instance.new("UICorner", killSoundChoiceButton).CornerRadius = UDim.new(0, 10)
+local killSoundChoiceStroke = Instance.new("UIStroke", killSoundChoiceButton)
+killSoundChoiceStroke.Color = THEME.NeonBlue
+killSoundChoiceStroke.Thickness = 1
+killSoundChoiceButton.MouseButton1Click:Connect(function()
+    state.killSoundChoice = (math.floor(tonumber(state.killSoundChoice) or 1) % #KILL_SOUND_OPTIONS) + 1
+    local selected = KILL_SOUND_OPTIONS[state.killSoundChoice]
+    killSoundChoiceButton.Text = "KILL SOUND: " .. selected.name
+    playSelectedShineSound(selected.id, 1.2)
+end)
+local deathSoundButton = Instance.new("TextButton")
+deathSoundButton.LayoutOrder = nextOrder()
+deathSoundButton.Size = UDim2.new(1, 0, 0, 38)
+deathSoundButton.BackgroundColor3 = THEME.CardBg
+deathSoundButton.TextColor3 = THEME.Text
+deathSoundButton.Font = Enum.Font.GothamBold
+deathSoundButton.TextSize = 12
+deathSoundButton.AutoButtonColor = false
+deathSoundButton.Text = "PREVIEW DEATH SOUND"
+deathSoundButton.Parent = fpsPage
+Instance.new("UICorner", deathSoundButton).CornerRadius = UDim.new(0, 10)
+local deathSoundStroke = Instance.new("UIStroke", deathSoundButton)
+deathSoundStroke.Color = THEME.NeonBlue
+deathSoundStroke.Thickness = 1
+deathSoundButton.MouseButton1Click:Connect(function()
+    local id = tostring(state.deathSoundId or DEATH_SOUND_ID):gsub("rbxassetid://", ""):gsub("%s", "")
+    if id:match("^%d+$") then playSelectedShineSound(id, 1.2) end
+end)
+local deathSoundInput = Instance.new("TextBox")
+deathSoundInput.LayoutOrder = nextOrder()
+deathSoundInput.Size = UDim2.new(1, 0, 0, 36)
+deathSoundInput.BackgroundColor3 = THEME.CardBg
+deathSoundInput.TextColor3 = THEME.Text
+deathSoundInput.PlaceholderColor3 = THEME.MutedText
+deathSoundInput.Font = Enum.Font.Gotham
+deathSoundInput.TextSize = 12
+deathSoundInput.ClearTextOnFocus = false
+deathSoundInput.Text = tostring(state.deathSoundId or DEATH_SOUND_ID)
+deathSoundInput.PlaceholderText = "Death Sound ID"
+deathSoundInput.Parent = fpsPage
+Instance.new("UICorner", deathSoundInput).CornerRadius = UDim.new(0, 9)
+local deathInputStroke = Instance.new("UIStroke", deathSoundInput)
+deathInputStroke.Color = THEME.NeonBlue
+deathInputStroke.Thickness = 1
+deathSoundInput.FocusLost:Connect(function(enterPressed)
+    local id = tostring(deathSoundInput.Text):gsub("rbxassetid://", ""):gsub("%s", "")
+    if id:match("^%d+$") then
+        state.deathSoundId = id
+        deathSoundInput.Text = id
+    else
+        deathSoundInput.Text = tostring(state.deathSoundId or DEATH_SOUND_ID)
+    end
+end)
+local meowButton = Instance.new("TextButton")
+meowButton.LayoutOrder = nextOrder()
+meowButton.Size = UDim2.new(1, 0, 0, 40)
+meowButton.BackgroundColor3 = THEME.CardBg
+meowButton.TextColor3 = THEME.Text
+meowButton.Font = Enum.Font.GothamBold
+meowButton.TextSize = 13
+meowButton.Text = "Meow🐾"
+meowButton.AutoButtonColor = false
+meowButton.Parent = fpsPage
+Instance.new("UICorner", meowButton).CornerRadius = UDim.new(0, 10)
+local meowStroke = Instance.new("UIStroke", meowButton)
+meowStroke.Color = THEME.NeonBlue
+meowStroke.Thickness = 1
+meowButton.MouseButton1Click:Connect(function()
+    playSelectedShineSound("134699420140804", 1)
+    playClickSound()
+end)
+
 addSectionHeader(fpsPage, "Skybox Themes")
 local themeGrid = createTwoColumnGrid(fpsPage)
 
@@ -1049,7 +1281,7 @@ resetGraphicsBtn.MouseButton1Click:Connect(function()
     applyAccentColor(THEME.NeonBlue)
 end)
 
--- Дополнительные страницы из исходного shine-universal
+-- Дополнительные страницы Shine
 local unloadShine
 local settingsPage = createScrollPage(false)
 addSectionHeader(settingsPage, "Interface & Controls")
@@ -1152,10 +1384,28 @@ for i, itemData in ipairs(sideItemsData) do
     end)
 end
 
--- 1337 hit feedback ported into Shine. Uses confirmed replicated health loss after a local click.
-local HIT_SOUND_ID = "rbxassetid://160432334" -- оригинальный Hit Sound из 1337
-local SONIC_RING_SOUND_ID = "rbxassetid://111940732857414" -- ранее выбранный Sonic Ring
-local KILL_SOUND_ID = "rbxassetid://124823874897118" -- Killpop (previously chosen)
+-- Hit feedback system. Uses confirmed replicated health loss after a local click.
+local HIT_SOUND_OPTIONS_RUNTIME = {
+    "130243157994114", "121566025787365", "109316755832781", "132176641904643",
+    "139795256698131", "114303603199822", "98408313317612", "119380975384107",
+}
+local KILL_SOUND_OPTIONS_RUNTIME = {
+    "124823874897118", "78160779483835", "937885646", "17405655409", "134603827655529",
+}
+local ContentProvider = game:GetService("ContentProvider")
+local preloadedFeedbackSounds = {}
+for _, assetId in ipairs({
+    "130243157994114", "121566025787365", "109316755832781", "132176641904643",
+    "139795256698131", "114303603199822", "98408313317612", "119380975384107",
+    "124823874897118", "78160779483835", "937885646", "17405655409",
+    "134603827655529", "118749295456779",
+}) do
+    local preload = Instance.new("Sound")
+    preload.SoundId = "rbxassetid://" .. assetId
+    preloadedFeedbackSounds[#preloadedFeedbackSounds + 1] = preload
+end
+task.spawn(function() pcall(function() ContentProvider:PreloadAsync(preloadedFeedbackSounds) end) end)
+local LOCAL_DEATH_SOUND_ID = "rbxassetid://118749295456779" -- звук смерти игрока
 local lastLocalShotAt = -10
 local hitMarkerTime, hitMarkerKill = -10, false
 local hitWatched = setmetatable({}, {__mode="k"})
@@ -1200,7 +1450,7 @@ local function showShineHitMarker(isKill)
     for _, tween in ipairs(hitMarkerTweens) do pcall(function() tween:Cancel() end) end
     table.clear(hitMarkerTweens)
     local color = isKill and Color3.fromRGB(255, 45, 58) or state.hitColor
-    local radius = math.clamp(state.hitMarkerSize, 4, 30)
+    local radius = math.clamp(state.hitMarkerSize, 4, 40)
     local armLength = math.max(4, radius * 0.62)
     local spread = radius * 0.62
     hitMarkerGui.Visible = true
@@ -1228,17 +1478,50 @@ local function showShineHitMarker(isKill)
     end)
 end
 local function playShineFeedbackSound(id,volume)
-    local snd=Instance.new("Sound"); snd.SoundId=id; snd.Volume=volume or 1
-    snd.Parent=SoundService; snd:Play(); Debris:AddItem(snd,3)
+    local assetId = tostring(id or ""):gsub("rbxassetid://", ""):gsub("%s", "")
+    if not assetId:match("^%d+$") then return nil end
+    local snd = Instance.new("Sound")
+    snd.Name = "ShineFeedbackSound"
+    snd.SoundId = "rbxassetid://" .. assetId
+    snd.Volume = volume or 1
+    snd.PlaybackSpeed = 1
+    snd.Looped = false
+    snd.Parent = SoundService
+    task.spawn(function()
+        local deadline = os.clock() + 10
+        while snd.Parent and not snd.IsLoaded and os.clock() < deadline do
+            task.wait(0.1)
+        end
+        if not snd.Parent or not snd.IsLoaded then
+            pcall(function() snd:Destroy() end)
+            return
+        end
+        pcall(function() SoundService:PlayLocalSound(snd) end)
+        snd.Ended:Once(function()
+            if snd and snd.Parent then snd:Destroy() end
+        end)
+        task.delay(45, function()
+            if snd and snd.Parent then pcall(function() snd:Stop(); snd:Destroy() end) end
+        end)
+    end)
+    return snd
 end
 local function onConfirmedHit(plr,hum,damage)
-    if unloaded or not state.hitEnabled or tick()-lastLocalShotAt>0.9 then return end
+    if unloaded or not state.hitEnabled or tick()-lastLocalShotAt>2.5 then return end
     hitMarkerTime=tick(); hitMarkerKill=hum.Health<=0
     showShineHitMarker(hitMarkerKill)
     local char=plr.Character
-    if state.hitSoundEnabled then pcall(playShineFeedbackSound,HIT_SOUND_ID,1.5) end
-    if state.sonicRingEnabled then pcall(playShineFeedbackSound,SONIC_RING_SOUND_ID,1.0) end
-    if hitMarkerKill and state.killSoundEnabled then pcall(playShineFeedbackSound,KILL_SOUND_ID,1.2) end
+    if state.hitSoundEnabled then
+        local choice = math.clamp(math.floor(tonumber(state.hitSoundChoice) or 1), 1, #HIT_SOUND_OPTIONS_RUNTIME)
+        local selectedHitId = HIT_SOUND_OPTIONS_RUNTIME[choice]
+        if selectedHitId then pcall(playShineFeedbackSound, "rbxassetid://" .. selectedHitId, 1.5) end
+    end
+    -- Play only the currently selected hit sound; do not layer multiple hit assets.
+    if hitMarkerKill and state.killSoundEnabled then
+        local killChoice = math.clamp(math.floor(tonumber(state.killSoundChoice) or 1), 1, #KILL_SOUND_OPTIONS_RUNTIME)
+        local killId = KILL_SOUND_OPTIONS_RUNTIME[killChoice]
+        if killId then pcall(playShineFeedbackSound, "rbxassetid://" .. killId, 1.2) end
+    end
     if char and state.hitEffectEnabled then
         pcall(function()
             local old=char:FindFirstChild("ShineHitEffect"); if old then old:Destroy() end
@@ -1287,8 +1570,20 @@ local function watchHitPlayer(plr)
 end
 for _,plr in ipairs(Players:GetPlayers()) do watchHitPlayer(plr) end
 addConn(Players.PlayerAdded:Connect(watchHitPlayer))
+local function watchLocalDeath(char)
+    local hum = char:WaitForChild("Humanoid", 8)
+    if not hum then return end
+    addConn(hum.Died:Connect(function()
+        if not unloaded and state.deathSoundEnabled then
+            local deathId = tostring(state.deathSoundId or LOCAL_DEATH_SOUND_ID):gsub("rbxassetid://", ""):gsub("%s", "")
+            if deathId:match("^%d+$") then pcall(playShineFeedbackSound, "rbxassetid://" .. deathId, 1.2) end
+        end
+    end))
+end
+if localPlayer.Character then task.spawn(watchLocalDeath, localPlayer.Character) end
+addConn(localPlayer.CharacterAdded:Connect(watchLocalDeath))
 
--- ESP: функциональная система перенесена с 1337, интерфейс shine сохранён.
+-- ESP system. Shine interface is preserved.
 local DrawingNew = (type(Drawing) == "table" and Drawing.new) or nil
 local HAS_DRAWING = type(DrawingNew) == "function"
 local ESPDrawings = {}
@@ -1455,9 +1750,9 @@ end
 local function espSetChams(plr,enabled)
     local char=plr.Character
     if not char then return end
-    local highlight=char:FindFirstChild("shine1337ESP")
+    local highlight=char:FindFirstChild("shinePlayerESP")
     if enabled and espAlive(plr) then
-        if not highlight then highlight=Instance.new("Highlight"); highlight.Name="shine1337ESP"; highlight.Parent=char end
+        if not highlight then highlight=Instance.new("Highlight"); highlight.Name="shinePlayerESP"; highlight.Parent=char end
         highlight.Adornee=char; highlight.FillColor=espPickColor(state.espColor); highlight.OutlineColor=espPickColor(state.espColor)
         highlight.FillTransparency=0.5; highlight.OutlineTransparency=0; highlight.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop
     elseif highlight then highlight:Destroy() end
@@ -1503,73 +1798,8 @@ local mouse = localPlayer:GetMouse()
 addConn(UserInputService.InputBegan:Connect(function(input, gp) if unloaded or gp then return end; if input.UserInputType == Enum.UserInputType.MouseButton1 and state.clickTpEnabled then local char = localPlayer.Character; if char and char:FindFirstChild("HumanoidRootPart") then char:MoveTo(mouse.Hit.p) end end end))
 
 
--- SpinBot runtime.
-addConn(RunService.Heartbeat:Connect(function(deltaTime)
-    if state.spinBotEnabled and localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart") then
-        local rootPart = localPlayer.Character.HumanoidRootPart
-        spinAngle = spinAngle + (state.spinBotSpeed * deltaTime * math.pi / 180)
-        rootPart.CFrame = rootPart.CFrame * CFrame.Angles(0, spinAngle, 0)
-    end
-end))
-
-addConn(localPlayer.CharacterAdded:Connect(function()
-    spinAngle = 0
-end))
-
--- Configurable hitbox expander. Original local properties are restored when disabled/unloaded.
-local savedHitboxProperties = setmetatable({}, { __mode = "k" })
-local function restoreHitboxes()
-    for part, props in pairs(savedHitboxProperties) do
-        if part and part.Parent then
-            pcall(function()
-                part.Size = props.Size
-                part.Transparency = props.Transparency
-                part.BrickColor = props.BrickColor
-                part.Color = props.Color
-                part.Material = props.Material
-                part.CanCollide = props.CanCollide
-            end)
-        end
-        savedHitboxProperties[part] = nil
-    end
-end
-
-addConn(RunService.RenderStepped:Connect(function()
-    if unloaded then return end
-    if not state.hitboxEnabled then
-        if next(savedHitboxProperties) ~= nil then restoreHitboxes() end
-        return
-    end
-    for _, player in ipairs(Players:GetPlayers()) do
-        if player ~= localPlayer then
-            local character = player.Character
-            local root = character and character:FindFirstChild("HumanoidRootPart")
-            if root then
-                pcall(function()
-                    if not savedHitboxProperties[root] then
-                        savedHitboxProperties[root] = {
-                            Size = root.Size,
-                            Transparency = root.Transparency,
-                            BrickColor = root.BrickColor,
-                            Color = root.Color,
-                            Material = root.Material,
-                            CanCollide = root.CanCollide,
-                        }
-                    end
-                    local size = state.hitboxSize
-                    root.Size = Vector3.new(size, size, size)
-                    root.Transparency = state.hitboxTransparency
-                    root.Color = state.hitboxColor
-                    root.Material = Enum.Material.Neon
-                    root.CanCollide = false
-                end)
-            end
-        end
-    end
-end))
-
 -- Runtime integration: aim, noclip, vehicle mods, respawn persistence and binds
--- Fly controller from the source script, connected to the existing Flight toggle
+-- Fly controller connected to the existing Flight toggle
 local flyVelocity, flyGyro
 local function ToggleFly(enabled)
     local char = localPlayer.Character
@@ -1600,7 +1830,7 @@ addConn(RunService.RenderStepped:Connect(function()
     flyGyro.CFrame = cam.CFrame
 end))
 
--- 1337 visual/world functions: screen stretch, custom camera FOV/time and no-fall
+-- Visual/world functions: screen stretch, custom camera FOV/time and no-fall
 local originalCameraFov = camera.FieldOfView
 local originalClockTime = Lighting.ClockTime
 addConn(RunService.RenderStepped:Connect(function()
@@ -1920,9 +2150,8 @@ unloadShine = function()
     state.customFovEnabled = false
     state.customTimeEnabled = false
     state.noFallEnabled = false
-    state.spinBotEnabled = false
-    state.hitboxEnabled = false
-    pcall(function() restoreHitboxes() end)
+    state.contrastEnabled = false
+    pcall(function() if shineContrastEffect then shineContrastEffect:Destroy() end end)
     pcall(function() if setFreecam then setFreecam(false) end end)
     pcall(function() if workspace.CurrentCamera then workspace.CurrentCamera.FieldOfView = originalCameraFov end end)
     pcall(function() Lighting.ClockTime = originalClockTime end)
@@ -1973,7 +2202,7 @@ unloadShine = function()
     pcall(function() if TerminalGui then TerminalGui:Destroy() end end)
     pcall(function() if ScreenGui then ScreenGui:Destroy() end end)
     pcall(function()
-        for _, name in ipairs({"shine_1337_gui", "shine_terminal"}) do
+        for _, name in ipairs({"shine_main_gui", "shine_terminal"}) do
             local old = parentGui:FindFirstChild(name)
             if old then old:Destroy() end
         end
