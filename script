@@ -627,7 +627,6 @@ local function addRGBControls(parent, title, initialColor, callback)
     addSlider(grid, "R", 0, 255, r, "", function(v) r = math.clamp(math.floor(v + 0.5), 0, 255); publish() end)
     addSlider(grid, "G", 0, 255, g, "", function(v) g = math.clamp(math.floor(v + 0.5), 0, 255); publish() end)
     addSlider(grid, "B", 0, 255, b, "", function(v) b = math.clamp(math.floor(v + 0.5), 0, 255); publish() end)
-    publish()
 end
 
 local function addColorPicker(tab, title, default, cb)
@@ -702,24 +701,24 @@ local function addColorPicker(tab, title, default, cb)
 end
 
 local visualsPage = createScrollPage(true)
-local espToggleSetters = {}
+local espToggleSetters, espBindButtons = {}, {}
 sectionHeaderBar.Visible = true
 shTitle.Text = "Visuals  //  Настройки отображения"
 addMasterSwitch(visualsPage, "Visuals Overlay", state.espEnabled, function(v) state.espEnabled = v; if refreshAllESP then refreshAllESP() end end)
 addSectionHeader(visualsPage, "Overlay Elements")
 local visGrid = createTwoColumnGrid(visualsPage)
-espToggleSetters.ESPBox3D = addCapsuleToggle(visGrid, "Player Boxes (3D)", state.espBox, function(v) state.espBox = v end, true, "ESPBox3D")
-espToggleSetters.ESPBox2D = addCapsuleToggle(visGrid, "Player Boxes (2D)", state.espBox2, function(v) state.espBox2 = v end, true, "ESPBox2D")
-espToggleSetters.ESPSkeleton = addCapsuleToggle(visGrid, "Skeleton", state.espSkeleton, function(v) state.espSkeleton = v end, true, "ESPSkeleton")
+espToggleSetters.ESPBox3D, espBindButtons.ESPBox3D = addCapsuleToggle(visGrid, "Player Boxes (3D)", state.espBox, function(v) state.espBox = v end, true, "ESPBox3D")
+espToggleSetters.ESPBox2D, espBindButtons.ESPBox2D = addCapsuleToggle(visGrid, "Player Boxes (2D)", state.espBox2, function(v) state.espBox2 = v end, true, "ESPBox2D")
+espToggleSetters.ESPSkeleton, espBindButtons.ESPSkeleton = addCapsuleToggle(visGrid, "Skeleton", state.espSkeleton, function(v) state.espSkeleton = v end, true, "ESPSkeleton")
 addCapsuleToggle(visGrid, "Chams", state.espChams, function(v) state.espChams = v; if refreshAllESP then refreshAllESP() end end)
 addCapsuleToggle(visGrid, "Names", state.espNames, function(v) state.espNames = v; if refreshAllESP then refreshAllESP() end end)
-espToggleSetters.ESPHealth = addCapsuleToggle(visGrid, "Health Bar + HP Text", state.espHealth, function(v) state.espHealth = v end, true, "ESPHealth")
+espToggleSetters.ESPHealth, espBindButtons.ESPHealth = addCapsuleToggle(visGrid, "Health Bar + HP Text", state.espHealth, function(v) state.espHealth = v end, true, "ESPHealth")
 addCapsuleToggle(visGrid, "Distance", state.espDistance, function(v) state.espDistance = v; if refreshAllESP then refreshAllESP() end end)
 addCapsuleToggle(visGrid, "Armor Bar", state.espArmor, function(v) state.espArmor = v; if refreshAllESP then refreshAllESP() end end)
 addCapsuleToggle(visGrid, "RGB / Rainbow Colors", state.espRainbow, function(v) state.espRainbow = v end)
-espToggleSetters.ESPTracers = addCapsuleToggle(visGrid, "Tracers (Lines)", state.espTracers, function(v) state.espTracers = v end, true, "ESPTracers")
+espToggleSetters.ESPTracers, espBindButtons.ESPTracers = addCapsuleToggle(visGrid, "Tracers (Lines)", state.espTracers, function(v) state.espTracers = v end, true, "ESPTracers")
 addCapsuleToggle(visGrid, "Box Fill", state.espBoxFill, function(v) state.espBoxFill = v end)
-espToggleSetters.ESPRole = addCapsuleToggle(visGrid, "Player Roles", state.espRoleEnabled, function(v) state.espRoleEnabled = v end, true, "ESPRole")
+espToggleSetters.ESPRole, espBindButtons.ESPRole = addCapsuleToggle(visGrid, "Player Roles", state.espRoleEnabled, function(v) state.espRoleEnabled = v end, true, "ESPRole")
 addRGBControls(visualsPage, "Tracer Color", state.espTracerColor, function(c) state.espTracerColor = c; state.espColorOverrides.espTracerColor = true end)
 addRGBControls(visualsPage, "ESP / Name / Chams Color", state.espColor, function(c) state.espColor = c; state.espColorOverrides.espColor = true end)
 addRGBControls(visualsPage, "2D Box Color", state.espBox2Color, function(c) state.espBox2Color = c; state.espColorOverrides.espBox2Color = true end)
@@ -2173,8 +2172,10 @@ local function configApiAvailable()
 end
 local function ensureConfigFolder()
     if not configApiAvailable() then return false end
-    pcall(function() if not isfolder("shine") then makefolder("shine") end end)
-    pcall(function() if not isfolder(configFolder) then makefolder(configFolder) end end)
+    pcall(function()
+        if type(isfolder) ~= "function" or not isfolder("shine") then makefolder("shine") end
+        if type(isfolder) ~= "function" or not isfolder(configFolder) then makefolder(configFolder) end
+    end)
     return true
 end
 local function configSnapshot()
@@ -2248,11 +2249,21 @@ loadConfig = function(name)
     if spinToggleSetter then spinToggleSetter(state.spinBotEnabled) end
     if espToggleSetters then
         local enabledByBind = {ESPBox3D=state.espBox,ESPBox2D=state.espBox2,ESPHealth=state.espHealth,ESPTracers=state.espTracers,ESPSkeleton=state.espSkeleton,ESPRole=state.espRoleEnabled}
-        for bindName,setter in pairs(espToggleSetters) do if setter then setter(enabledByBind[bindName]) end end
+        for bindName,setter in pairs(espToggleSetters) do
+            if setter then setter(enabledByBind[bindName]) end
+            local bindButton = espBindButtons and espBindButtons[bindName]
+            local boundKey = state.playerBinds[bindName]
+            if bindButton and boundKey then bindButton.Text = boundKey == Enum.KeyCode.None and "NONE" or string.upper(boundKey.Name) end
+        end
     end
     if playerToggleSetters then
         local enabledByBind = {NoFall=state.noFallEnabled,Freecam=state.freecamEnabled,WalkSpeed=state.speedEnabled,JumpPower=state.jumpEnabled,Noclip=state.noclipEnabled,Flight=state.flyEnabled,ClickTeleport=state.clickTpEnabled,LocalInvisibility=state.invisEnabled}
-        for bindName,setter in pairs(playerToggleSetters) do if setter and enabledByBind[bindName] ~= nil then setter(enabledByBind[bindName]) end end
+        for bindName,setter in pairs(playerToggleSetters) do
+            if setter and enabledByBind[bindName] ~= nil then setter(enabledByBind[bindName]) end
+            local bindButton = playerBindButtons and playerBindButtons[bindName]
+            local boundKey = state.playerBinds[bindName]
+            if bindButton and boundKey then bindButton.Text = boundKey == Enum.KeyCode.None and "NONE" or string.upper(boundKey.Name) end
+        end
     end
     return true,"Loaded"
 end
