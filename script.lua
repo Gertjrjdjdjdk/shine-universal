@@ -32,6 +32,12 @@ end
 
 local state = {
     menuKey = Enum.KeyCode.LeftAlt,
+    vectorAimEnabled = false, vectorAimHoldRmb = true, vectorAimStickyLock = true,
+    vectorAimFovVisible = false, vectorAimRadius = 180, vectorAimSmooth = 1.0, vectorAimBone = "Head",
+    silentAimEnabled = false, silentAimKey = Enum.KeyCode.None, silentAimClickOnly = false,
+    silentAimMethod = "hook", silentAimPart = "Head", silentAimFov = 140, silentAimChance = 100,
+    silentAimPrediction = 0, silentAimTeamCheck = true, silentAimWallCheck = false,
+    silentAimSnapline = true, silentAimFovCircle = true, waitingSilentAimBind = false,
     espEnabled = true, espChams = true, espSkeleton = true, espNames = true, espBox = true, espBox2 = true,
     espHealth = true, espDistance = true, espArmor = true, espTracers = false, espTracerColor = Color3.fromRGB(255,255,255),
     espRainbow = false, espGlowRainbow = false, espBoxFill = false, espHealthText = true, espRoleEnabled = false,
@@ -1303,9 +1309,76 @@ local copyCommunity = Instance.new("TextButton"); copyCommunity.Size = UDim2.new
 Instance.new("UICorner", copyCommunity).CornerRadius = UDim.new(0, 8)
 copyCommunity.MouseButton1Click:Connect(function() if typeof(setclipboard)=="function" then pcall(setclipboard,"https://discord.gg/Y8vExTwwQ"); copyCommunity.Text = "COPIED" else copyCommunity.Text = "CLIPBOARD UNAVAILABLE" end end)
 
+-- Aim pages: same pill controls and card styling as the current script.lua.
+local silentAimBindButton
+local aimPage = createScrollPage(false)
+addSectionHeader(aimPage, "Combat // Aim")
+local aimMainGrid = createTwoColumnGrid(aimPage)
+addCapsuleToggle(aimMainGrid, "Vector Aim", state.vectorAimEnabled, function(v) state.vectorAimEnabled = v end, false)
+addCapsuleToggle(aimMainGrid, "Silent Aim", state.silentAimEnabled, function(v) state.silentAimEnabled = v end, false)
+
+addSectionHeader(aimPage, "Vector Aim // Targeting")
+local vectorGrid = createTwoColumnGrid(aimPage)
+addCapsuleToggle(vectorGrid, "Show FOV", state.vectorAimFovVisible, function(v) state.vectorAimFovVisible = v end, false)
+addCapsuleToggle(vectorGrid, "Hold RMB", state.vectorAimHoldRmb, function(v) state.vectorAimHoldRmb = v end, false)
+addCapsuleToggle(vectorGrid, "Sticky Lock", state.vectorAimStickyLock, function(v) state.vectorAimStickyLock = v end, false)
+addSlider(aimPage, "Vector FOV Radius", 10, 400, state.vectorAimRadius, "px", function(v) state.vectorAimRadius = v end)
+addSlider(aimPage, "Vector Smoothness", 1, 100, state.vectorAimSmooth * 100, "%", function(v) state.vectorAimSmooth = v / 100 end)
+local vectorBoneOptions = {"Head", "UpperTorso", "HumanoidRootPart", "LeftUpperArm", "RightUpperArm", "LeftUpperLeg", "RightUpperLeg"}
+local vectorBoneIndex = 1
+local vectorBoneButton = Instance.new("TextButton")
+vectorBoneButton.LayoutOrder = nextOrder(); vectorBoneButton.Size = UDim2.new(1,0,0,36)
+vectorBoneButton.BackgroundColor3 = THEME.CardBg; vectorBoneButton.TextColor3 = THEME.Text
+vectorBoneButton.Font = Enum.Font.GothamBold; vectorBoneButton.TextSize = 12
+vectorBoneButton.Text = "VECTOR TARGET BONE: HEAD"; vectorBoneButton.Parent = aimPage
+Instance.new("UICorner", vectorBoneButton).CornerRadius = UDim.new(0,10)
+vectorBoneButton.MouseButton1Click:Connect(function()
+    vectorBoneIndex = vectorBoneIndex % #vectorBoneOptions + 1
+    state.vectorAimBone = vectorBoneOptions[vectorBoneIndex]
+    vectorBoneButton.Text = "VECTOR TARGET BONE: " .. string.upper(state.vectorAimBone)
+    playClickSound()
+end)
+
+addSectionHeader(aimPage, "Silent Aim // Targeting")
+local silentAimGrid = createTwoColumnGrid(aimPage)
+addCapsuleToggle(silentAimGrid, "Team Check", state.silentAimTeamCheck, function(v) state.silentAimTeamCheck = v end, false)
+addCapsuleToggle(silentAimGrid, "Visible Check", state.silentAimWallCheck, function(v) state.silentAimWallCheck = v end, false)
+addCapsuleToggle(silentAimGrid, "Click Only", state.silentAimClickOnly, function(v) state.silentAimClickOnly = v end, false)
+addCapsuleToggle(silentAimGrid, "FOV Circle", state.silentAimFovCircle, function(v) state.silentAimFovCircle = v end, false)
+addCapsuleToggle(silentAimGrid, "Snapline", state.silentAimSnapline, function(v) state.silentAimSnapline = v end, false)
+addSlider(aimPage, "Silent FOV Radius", 10, 500, state.silentAimFov, "px", function(v) state.silentAimFov = math.floor(v + 0.5) end)
+addSlider(aimPage, "Silent Hit Chance", 0, 100, state.silentAimChance, "%", function(v) state.silentAimChance = math.floor(v + 0.5) end)
+addSlider(aimPage, "Silent Prediction", 0, 2, state.silentAimPrediction, "s", function(v) state.silentAimPrediction = v end)
+local silentPartOptions = {"Head", "UpperTorso", "Torso", "HumanoidRootPart", "Random", "Nearest"}
+local silentPartIndex = 1
+local silentPartButton = Instance.new("TextButton")
+silentPartButton.LayoutOrder = nextOrder(); silentPartButton.Size = UDim2.new(1,0,0,36)
+silentPartButton.BackgroundColor3 = THEME.CardBg; silentPartButton.TextColor3 = THEME.Text
+silentPartButton.Font = Enum.Font.GothamBold; silentPartButton.TextSize = 12
+silentPartButton.Text = "SILENT TARGET PART: HEAD"; silentPartButton.Parent = aimPage
+Instance.new("UICorner", silentPartButton).CornerRadius = UDim.new(0,10)
+silentPartButton.MouseButton1Click:Connect(function()
+    silentPartIndex = silentPartIndex % #silentPartOptions + 1
+    state.silentAimPart = silentPartOptions[silentPartIndex]
+    silentPartButton.Text = "SILENT TARGET PART: " .. string.upper(state.silentAimPart)
+    playClickSound()
+end)
+silentAimBindButton = Instance.new("TextButton")
+silentAimBindButton.LayoutOrder = nextOrder(); silentAimBindButton.Size = UDim2.new(1,0,0,36)
+silentAimBindButton.BackgroundColor3 = THEME.CardBg; silentAimBindButton.TextColor3 = THEME.Text
+silentAimBindButton.Font = Enum.Font.GothamBold; silentAimBindButton.TextSize = 11
+silentAimBindButton.Text = "SILENT AIM KEY (HOLD): NONE"; silentAimBindButton.Parent = aimPage
+Instance.new("UICorner", silentAimBindButton).CornerRadius = UDim.new(0,10)
+silentAimBindButton.MouseButton1Click:Connect(function()
+    state.waitingSilentAimBind = true
+    silentAimBindButton.Text = "PRESS ANY KEY..."
+    playClickSound()
+end)
+
 -- Навигация по кнопкам
 local sideItemsData = {
     { icon = "eye",     x = 56, y = 102, title = "Visuals  //  Настройки отображения" },
+    { icon = "aim",     x = 56, y = 166, title = "Combat  //  Aim Settings" },
     { icon = "user",    x = 57, y = 230, title = "Player  //  Параметры персонажа" },
     { icon = "car",     x = 57, y = 280, title = "Vehicle  //  Транспорт" },
     { icon = "group",   x = 57, y = 330, title = "Players  //  Список игроков сервера" },
@@ -1338,7 +1411,7 @@ for i, itemData in ipairs(sideItemsData) do
             local st = child:FindFirstChildOfClass("UIStroke"); if st then TweenService:Create(st, TWEEN_FAST, { Color = THEME.Text }):Play() end
         end
         hideAllPages()
-        sectionHeaderBar.Visible = true; topTabsBar.Visible = false; shTitle.Text = itemData.title; if itemData.title == "Visuals  //  Настройки отображения" then visualsPage.Visible = true elseif itemData.title == "Player  //  Параметры персонажа" then playerPage.Visible = true elseif itemData.title == "Vehicle  //  Транспорт" then vehiclePage.Visible = true elseif itemData.title == "Players  //  Список игроков сервера" then playersListPage.Visible = true elseif itemData.title == "FPS Boost  //  Оптимизация и скайбоксы" then fpsPage.Visible = true elseif itemData.title == "Console  //  Системный журнал" then communityPage.Visible = true elseif itemData.title == "Menu Settings  //  Настройки интерфейса" then settingsPage.Visible = true end
+        sectionHeaderBar.Visible = true; topTabsBar.Visible = false; shTitle.Text = itemData.title; if itemData.title == "Visuals  //  Настройки отображения" then visualsPage.Visible = true elseif itemData.title == "Combat  //  Aim Settings" then aimPage.Visible = true elseif itemData.title == "Player  //  Параметры персонажа" then playerPage.Visible = true elseif itemData.title == "Vehicle  //  Транспорт" then vehiclePage.Visible = true elseif itemData.title == "Players  //  Список игроков сервера" then playersListPage.Visible = true elseif itemData.title == "FPS Boost  //  Оптимизация и скайбоксы" then fpsPage.Visible = true elseif itemData.title == "Console  //  Системный журнал" then communityPage.Visible = true elseif itemData.title == "Menu Settings  //  Настройки интерфейса" then settingsPage.Visible = true end
     end)
 end
 
@@ -1951,6 +2024,312 @@ addConn(RunService.RenderStepped:Connect(function(dt)
     cam.CFrame = CFrame.new(freecamPosition) * rotation
 end))
 
+
+-- Vector Aim runtime restored from the previous SHINE implementation.
+local vectorCurrentLockedPart, vectorLastTargetTime = nil, 0
+local vectorFovRing = Instance.new("Frame")
+vectorFovRing.Name = "ShineVectorFov"; vectorFovRing.AnchorPoint = Vector2.new(0.5,0.5)
+vectorFovRing.BackgroundTransparency = 1; vectorFovRing.BorderSizePixel = 0
+vectorFovRing.Size = UDim2.fromOffset(state.vectorAimRadius*2,state.vectorAimRadius*2)
+vectorFovRing.Visible = false; vectorFovRing.ZIndex = 20; vectorFovRing.Parent = ScreenGui
+Instance.new("UICorner", vectorFovRing).CornerRadius = UDim.new(1,0)
+local vectorFovStroke = Instance.new("UIStroke", vectorFovRing)
+vectorFovStroke.Color = THEME.NeonBlue; vectorFovStroke.Thickness = 1.2
+local function vectorIsFriendlyTarget(plr)
+    return plr ~= localPlayer and localPlayer.Team ~= nil and plr.Team == localPlayer.Team
+end
+local function vectorFindBestAimPart()
+    camera = workspace.CurrentCamera or camera
+    local center = Vector2.new(camera.ViewportSize.X/2, camera.ViewportSize.Y/2)
+    local bestPart, bestDistance = nil, state.vectorAimRadius
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= localPlayer and not vectorIsFriendlyTarget(plr) and plr.Character then
+            local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+            local part = plr.Character:FindFirstChild(state.vectorAimBone or "Head") or plr.Character:FindFirstChild("HumanoidRootPart")
+            if hum and hum.Health > 0 and part then
+                local point, visible = camera:WorldToViewportPoint(part.Position)
+                if visible and point.Z > 0 then
+                    local distance = (Vector2.new(point.X, point.Y)-center).Magnitude
+                    if distance < bestDistance then bestDistance, bestPart = distance, part end
+                end
+            end
+        end
+    end
+    return bestPart
+end
+addConn(RunService.RenderStepped:Connect(function()
+    camera = workspace.CurrentCamera or camera
+    if unloaded or not state.vectorAimEnabled then vectorCurrentLockedPart = nil; vectorFovRing.Visible = false; return end
+    local viewport = camera.ViewportSize
+    vectorFovRing.Position = UDim2.fromOffset(viewport.X/2,viewport.Y/2)
+    vectorFovRing.Size = UDim2.fromOffset(state.vectorAimRadius*2,state.vectorAimRadius*2)
+    vectorFovRing.Visible = state.vectorAimFovVisible
+    local char = localPlayer.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not hum or hum.Health <= 0 then vectorCurrentLockedPart = nil; return end
+    if state.vectorAimHoldRmb and not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then vectorCurrentLockedPart = nil; return end
+    local targetCharacter = vectorCurrentLockedPart and vectorCurrentLockedPart.Parent
+    local targetHumanoid = targetCharacter and targetCharacter:FindFirstChildOfClass("Humanoid")
+    local targetPlayer = targetCharacter and Players:GetPlayerFromCharacter(targetCharacter)
+    local invalidTarget = not vectorCurrentLockedPart or not targetCharacter or not targetHumanoid or targetHumanoid.Health <= 0 or (targetPlayer and vectorIsFriendlyTarget(targetPlayer))
+    if not state.vectorAimStickyLock or invalidTarget or os.clock()-vectorLastTargetTime > 0.25 then
+        vectorCurrentLockedPart = vectorFindBestAimPart(); vectorLastTargetTime = os.clock()
+    end
+    if vectorCurrentLockedPart then
+        local targetPosition = vectorCurrentLockedPart.Position
+        local goal = CFrame.lookAt(camera.CFrame.Position, targetPosition)
+        camera.CFrame = camera.CFrame:Lerp(goal, math.clamp(state.vectorAimSmooth, 0.01, 1))
+    end
+end))
+
+
+local AIM_METHODS = { hook = "RAYCAST HOOK", camera = "CAMERA" }
+local AIM_PARTS = { "Head", "UpperTorso", "Torso", "HumanoidRootPart", "Random", "Nearest" }
+local aimTargetPart, aimClickUntil = nil, 0
+local aimHookBusy, aimHooksInstalled = false, false
+local aimRestore, aimHookedCamera = {}, nil
+local aimCircle, aimSnapline
+local AIM_EXCLUDE = Enum.RaycastFilterType.Exclude or Enum.RaycastFilterType.Blacklist
+local aimActive, aimFindTarget
+local aimToggleSetter, aimBindButton, aimMethodButton, aimPartButton, aimBindStroke
+local aimWaitingBind = false
+local aimDrawingNew = (type(Drawing) == "table" and Drawing.new) or nil
+local AIM_HAS_DRAWING = type(aimDrawingNew) == "function"
+
+function aimActive()
+    if unloaded or not state.silentAimEnabled then return false end
+    if UserInputService:GetFocusedTextBox() then return false end
+    if state.silentAimKey ~= Enum.KeyCode.None and not UserInputService:IsKeyDown(state.silentAimKey) then return false end
+    if state.silentAimClickOnly and tick() > aimClickUntil then return false end
+    return true
+end
+
+local function aimVisible(part)
+    local cam = workspace.CurrentCamera
+    if not cam then return false end
+    local params = RaycastParams.new()
+    params.FilterType = AIM_EXCLUDE
+    params.FilterDescendantsInstances = { localPlayer.Character }
+    params.IgnoreWater = true
+    local hit = workspace.Raycast(cam.CFrame.Position, part.Position - cam.CFrame.Position, params)
+    return not hit or hit.Instance == part or hit.Instance:IsDescendantOf(part.Parent)
+end
+
+local function aimGetPart(char, mousePos, cam)
+    if not char then return nil end
+    if state.silentAimPart == "Random" or state.silentAimPart == "Nearest" then
+        local pool = {}
+        for _, name in ipairs({ "Head", "UpperTorso", "Torso", "HumanoidRootPart" }) do
+            local p = char:FindFirstChild(name)
+            if p and p:IsA("BasePart") then pool[#pool + 1] = p end
+        end
+        if #pool == 0 then return nil end
+        if state.silentAimPart == "Random" then return pool[math.random(#pool)] end
+        local best, bestD = nil, math.huge
+        for _, p in ipairs(pool) do
+            local sp, onScreen = cam:WorldToViewportPoint(p.Position)
+            if onScreen and sp.Z > 0 then
+                local d = (Vector2.new(sp.X, sp.Y) - mousePos).Magnitude
+                if d < bestD then best, bestD = p, d end
+            end
+        end
+        return best
+    end
+    local p = char:FindFirstChild(state.silentAimPart)
+    if not p then p = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Torso") end
+    return p
+end
+
+local function aimScan()
+    local cam = workspace.CurrentCamera
+    if not cam then return nil end
+    local mousePos = UserInputService:GetMouseLocation()
+    local best, bestPart, bestD = nil, nil, math.huge
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= localPlayer then
+            local char = plr.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if char and hum and hum.Health > 0 then
+                local friendly = state.silentAimTeamCheck and plr.Team ~= nil
+                    and localPlayer.Team ~= nil and plr.Team == localPlayer.Team
+                if not friendly then
+                    local part = aimGetPart(char, mousePos, cam)
+                    if part then
+                        local sp, onScreen = cam:WorldToViewportPoint(part.Position)
+                        if onScreen and sp.Z > 0 then
+                            local d = (Vector2.new(sp.X, sp.Y) - mousePos).Magnitude
+                            if d <= state.silentAimFov and d < bestD then
+                                if not state.silentAimWallCheck or aimVisible(part) then
+                                    best, bestPart, bestD = plr, part, d
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return best, bestPart
+end
+
+function aimFindTarget()
+    aimHookBusy = true
+    local ok, plr, part = pcall(aimScan)
+    aimHookBusy = false
+    if ok then return plr, part end
+    return nil
+end
+
+local function aimRay()
+    if aimHookBusy or not aimActive() then return nil end
+    local _, part = aimFindTarget()
+    if not part then return nil end
+    if math.random(100) > state.silentAimChance then return nil end
+    local cam = workspace.CurrentCamera
+    if not cam then return nil end
+    local point = part.Position
+    if state.silentAimPrediction > 0 then
+        point = point + part.AssemblyLinearVelocity * state.silentAimPrediction
+    end
+    local origin = cam.CFrame.Position
+    return origin, point - origin
+end
+
+local function aimWantsRay(origin, direction)
+    local cam = workspace.CurrentCamera
+    if not cam or not direction or direction.Magnitude < 1 then return false end
+    if (origin - cam.CFrame.Position).Magnitude > 8 then return false end
+    return direction.Unit:Dot(cam.CFrame.LookVector) > 0.5
+end
+
+local function aimHook(obj, name, wrapper)
+    if type(hookfunction) ~= "function" then return end
+    local orig = obj[name]
+    if typeof(orig) ~= "function" then return end
+    local ok, hooked = pcall(hookfunction, orig, wrapper(orig))
+    if ok and hooked then
+        obj[name] = hooked
+        aimRestore[#aimRestore + 1] = { obj = obj, name = name, orig = orig }
+    end
+end
+
+local function aimHookCamera(cam)
+    if not cam or cam == aimHookedCamera or type(hookfunction) ~= "function" then return end
+    aimHookedCamera = cam
+    for _, name in ipairs({ "ScreenPointToRay", "ViewportPointToRay" }) do
+        aimHook(cam, name, function(orig)
+            return function(self, x, y, ...)
+                local o, d = aimRay()
+                if o then return Ray.new(o, d.Unit * 2000) end
+                return orig(self, x, y, ...)
+            end
+        end)
+    end
+end
+
+local function aimInstallHooks()
+    if aimHooksInstalled or type(hookfunction) ~= "function" then return end
+    aimHooksInstalled = true
+    aimHook(workspace, "Raycast", function(orig)
+        return function(origin, direction, params)
+            if aimWantsRay(origin, direction) then
+                local o, d = aimRay()
+                if o then
+                    return orig(o, d.Unit * math.max(d.Magnitude, direction.Magnitude + 2), params)
+                end
+            end
+            return orig(origin, direction, params)
+        end
+    end)
+    for _, name in ipairs({ "FindPartOnRay", "FindPartOnRayWithIgnoreList", "FindPartOnRayWithWhitelist" }) do
+        aimHook(workspace, name, function(orig)
+            return function(ray, ...)
+                if ray and aimWantsRay(ray.Origin, ray.Direction) then
+                    local o, d = aimRay()
+                    if o then return orig(Ray.new(o, d.Unit * (d.Magnitude + 2)), ...) end
+                end
+                return orig(ray, ...)
+            end
+        end)
+    end
+    aimHookCamera(workspace.CurrentCamera)
+end
+
+local function aimUninstallHooks()
+    if not aimHooksInstalled then return end
+    aimHooksInstalled = false
+    for i = #aimRestore, 1, -1 do
+        local entry = aimRestore[i]
+        pcall(function() entry.obj[entry.name] = entry.orig end)
+    end
+    table.clear(aimRestore)
+    aimHookedCamera = nil
+    aimTargetPart = nil
+end
+
+local function aimCleanup()
+    state.silentAimEnabled = false
+    aimUninstallHooks()
+    for _, d in ipairs({ aimCircle, aimSnapline }) do
+        if d then pcall(function() d:Remove() end) end
+    end
+    aimCircle, aimSnapline = nil, nil
+end
+
+addConn(UserInputService.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        aimClickUntil = tick() + 0.25
+    end
+end))
+
+addConn(RunService.RenderStepped:Connect(function()
+    if unloaded then return end
+    if state.silentAimEnabled ~= aimHooksInstalled then
+        if state.silentAimEnabled then aimInstallHooks() else aimUninstallHooks() end
+    end
+    if not aimHooksInstalled then
+        if aimCircle then aimCircle.Visible = false end
+        if aimSnapline then aimSnapline.Visible = false end
+        return
+    end
+    local cam = workspace.CurrentCamera
+    if not cam then return end
+    if cam ~= aimHookedCamera then aimHookCamera(cam) end
+
+    local mousePos = UserInputService:GetMouseLocation()
+    local active = aimActive()
+    local _, part = active and aimFindTarget() or nil
+    aimTargetPart = part
+
+    if AIM_HAS_DRAWING then
+        if state.silentAimFovCircle then
+            if not aimCircle then
+                aimCircle = aimDrawingNew("Circle")
+                aimCircle.Thickness = 1
+                aimCircle.Filled = false
+                aimCircle.Color = Color3.fromRGB(255, 255, 255)
+                aimCircle.Transparency = 0.6
+            end
+            aimCircle.Position = mousePos
+            aimCircle.Radius = state.silentAimFov
+            aimCircle.Visible = true
+        elseif aimCircle then aimCircle.Visible = false end
+
+        if state.silentAimSnapline and part then
+            if not aimSnapline then
+                aimSnapline = aimDrawingNew("Line")
+                aimSnapline.Thickness = 1
+                aimSnapline.Color = Color3.fromRGB(56, 152, 255)
+                aimSnapline.Transparency = 0.3
+            end
+            local sp, onScreen = cam:WorldToViewportPoint(part.Position)
+            aimSnapline.From = mousePos
+            aimSnapline.To = Vector2.new(sp.X, sp.Y)
+            aimSnapline.Visible = onScreen and sp.Z > 0
+        elseif aimSnapline then aimSnapline.Visible = false end
+    end
+end))
+
 local savedCollisions = setmetatable({}, {__mode="k"})
 addConn(RunService.Heartbeat:Connect(function()
     local char = localPlayer.Character
@@ -2185,7 +2564,7 @@ local function ensureConfigFolder()
 end
 local function configSnapshot()
     local data = {}
-    local keys = {"espEnabled","espChams","espSkeleton","espNames","espBox","espBox2","espHealth","espDistance","espArmor","espTracers","espRainbow","espGlowRainbow","espBoxFill","espHealthText","espRoleEnabled","hitEnabled","hitMarkerEnabled","hitSoundEnabled","killSoundEnabled","hitSoundChoice","killSoundChoice","hitEffectEnabled","hitParticlesEnabled","sonicRingEnabled","stretchEnabled","stretchY","customFovEnabled","customFov","customTimeEnabled","customTime","noFallEnabled","speedEnabled","speedValue","jumpEnabled","jumpValue","spinBotEnabled","spinBotSpeed","radarEnabled","radarRadius","radarTeamCheck","spectatorListEnabled","systemMonitorEnabled","autoLoadConfig","menuScale","watermarkEnabled","watermarkScale","glassTransparency","skyTheme","noclipEnabled","flyEnabled","vehSpeedBoost","vehMaxSpeed","vehFly","vehWheelSize","fpsBoost","invisEnabled","clickTpEnabled","freecamEnabled","theme"}
+    local keys = {"vectorAimEnabled","vectorAimHoldRmb","vectorAimStickyLock","vectorAimFovVisible","vectorAimRadius","vectorAimSmooth","vectorAimBone","silentAimEnabled","silentAimClickOnly","silentAimMethod","silentAimPart","silentAimFov","silentAimChance","silentAimPrediction","silentAimTeamCheck","silentAimWallCheck","silentAimSnapline","silentAimFovCircle","espEnabled","espChams","espSkeleton","espNames","espBox","espBox2","espHealth","espDistance","espArmor","espTracers","espRainbow","espGlowRainbow","espBoxFill","espHealthText","espRoleEnabled","hitEnabled","hitMarkerEnabled","hitSoundEnabled","killSoundEnabled","hitSoundChoice","killSoundChoice","hitEffectEnabled","hitParticlesEnabled","sonicRingEnabled","stretchEnabled","stretchY","customFovEnabled","customFov","customTimeEnabled","customTime","noFallEnabled","speedEnabled","speedValue","jumpEnabled","jumpValue","spinBotEnabled","spinBotSpeed","radarEnabled","radarRadius","radarTeamCheck","spectatorListEnabled","systemMonitorEnabled","autoLoadConfig","menuScale","watermarkEnabled","watermarkScale","glassTransparency","skyTheme","noclipEnabled","flyEnabled","vehSpeedBoost","vehMaxSpeed","vehFly","vehWheelSize","fpsBoost","invisEnabled","clickTpEnabled","freecamEnabled","theme"}
     for _, key in ipairs(keys) do data[key] = state[key] end
     data.espColorOverrides = state.espColorOverrides
     data.colors = {}
@@ -2193,6 +2572,7 @@ local function configSnapshot()
         local color = state[key]
         data.colors[key] = {math.floor(color.R*255+0.5),math.floor(color.G*255+0.5),math.floor(color.B*255+0.5)}
     end
+    data.silentAimKey = state.silentAimKey.Name
     data.spinBotBind = state.spinBotBind.Name
     data.menuKey = state.menuKey.Name
     data.invisKey = state.invisKey.Name
@@ -2224,7 +2604,7 @@ loadConfig = function(name)
                     state[colorName] = Color3.fromRGB(math.clamp(tonumber(rgb[1]) or 255,0,255),math.clamp(tonumber(rgb[2]) or 255,0,255),math.clamp(tonumber(rgb[3]) or 255,0,255))
                 end
             end
-        elseif key == "spinBotBind" or key == "menuKey" or key == "invisKey" then
+        elseif key == "spinBotBind" or key == "menuKey" or key == "invisKey" or key == "silentAimKey" then
             local success, enumValue = pcall(function() return Enum.KeyCode[value] end)
             if success and enumValue then state[key] = enumValue end
         elseif key == "playerBinds" and type(value) == "table" then
@@ -2276,6 +2656,16 @@ end
 local isOpen = true
 addConn(UserInputService.InputBegan:Connect(function(input, processed)
     if unloaded then return end
+    if input.UserInputType == Enum.UserInputType.Keyboard and state.waitingSilentAimBind then
+        local key = input.KeyCode
+        if key == Enum.KeyCode.Backspace or key == Enum.KeyCode.Delete then key = Enum.KeyCode.None end
+        state.silentAimKey = key
+        state.waitingSilentAimBind = false
+        if silentAimBindButton and silentAimBindButton.Parent then
+            silentAimBindButton.Text = "SILENT AIM KEY (HOLD): " .. (key == Enum.KeyCode.None and "NONE" or string.upper(key.Name))
+        end
+        return
+    end
     if input.UserInputType == Enum.UserInputType.Keyboard and state.waitingPlayerBind then
         local bindName = state.waitingPlayerBind
         local key = input.KeyCode
@@ -2349,6 +2739,9 @@ end))
 unloadShine = function()
     if unloaded then return end
     unloaded = true
+    pcall(aimCleanup)
+    state.vectorAimEnabled = false
+    pcall(function() if vectorFovRing then vectorFovRing:Destroy() end end)
     state.spinBotEnabled = false
     state.radarEnabled = false
     state.spectatorListEnabled = false
