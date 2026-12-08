@@ -1363,6 +1363,17 @@ silentPartButton.MouseButton1Click:Connect(function()
     silentPartButton.Text = "SILENT TARGET PART: " .. string.upper(state.silentAimPart)
     playClickSound()
 end)
+local silentMethodButton = Instance.new("TextButton")
+silentMethodButton.LayoutOrder = nextOrder(); silentMethodButton.Size = UDim2.new(1,0,0,36)
+silentMethodButton.BackgroundColor3 = THEME.CardBg; silentMethodButton.TextColor3 = THEME.Text
+silentMethodButton.Font = Enum.Font.GothamBold; silentMethodButton.TextSize = 11
+silentMethodButton.Text = "SILENT MODE: " .. string.upper(state.silentAimMethod); silentMethodButton.Parent = aimPage
+Instance.new("UICorner", silentMethodButton).CornerRadius = UDim.new(0,10)
+silentMethodButton.MouseButton1Click:Connect(function()
+    state.silentAimMethod = state.silentAimMethod == "hook" and "camera" or "hook"
+    silentMethodButton.Text = "SILENT MODE: " .. string.upper(state.silentAimMethod)
+    playClickSound()
+end)
 silentAimBindButton = Instance.new("TextButton")
 silentAimBindButton.LayoutOrder = nextOrder(); silentAimBindButton.Size = UDim2.new(1,0,0,36)
 silentAimBindButton.BackgroundColor3 = THEME.CardBg; silentAimBindButton.TextColor3 = THEME.Text
