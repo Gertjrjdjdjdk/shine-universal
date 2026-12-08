@@ -5,7 +5,7 @@ local TweenService = game:GetService("TweenService")
 local SoundService = game:GetService("SoundService")
 local Lighting = game:GetService("Lighting")
 local InsertService = game:GetService("InsertService")
-local Stats = game:GetService("Stats")
+local Stats = game:GetService("Stats")\nlocal HttpService = game:GetService("HttpService")
 local Debris = game:GetService("Debris")
 local CoreGui = game:GetService("CoreGui")
 local Terrain = workspace:FindFirstChildOfClass("Terrain")
@@ -43,6 +43,10 @@ local state = {
     contrastEnabled = false, contrastValue = 0.15,
     stretchEnabled = false, stretchY = 0.7, customFovEnabled = false, customFov = 70, customTimeEnabled = false, customTime = 14, noFallEnabled = false,
     speedEnabled = false, speedValue = 16, jumpEnabled = false, jumpValue = 50,
+    spinBotEnabled = false, spinBotSpeed = 50, spinBotBind = Enum.KeyCode.None, waitingSpinBind = false,
+    autoLoadConfig = false,
+    radarEnabled = false, radarRadius = 250, radarTeamCheck = true,
+    spectatorListEnabled = false, systemMonitorEnabled = true,
     noclipEnabled = false, flyEnabled = false, vehSpeedBoost = false, vehMaxSpeed = 200,
     playerBinds = { WalkSpeed = Enum.KeyCode.None, JumpPower = Enum.KeyCode.None, Noclip = Enum.KeyCode.None, Flight = Enum.KeyCode.None, ClickTeleport = Enum.KeyCode.None, LocalInvisibility = Enum.KeyCode.None },
     waitingPlayerBind = nil,
@@ -53,6 +57,7 @@ local state = {
     espSkeletonColor = Color3.fromRGB(255, 255, 255), espHeadColor = Color3.fromRGB(255, 50, 50), espSkeletonThickness = 1.5
 }
 
+local saveConfig, loadConfig
 local unloaded = false
 local refreshAllESP
 local setMatteFPSBoost
@@ -848,6 +853,29 @@ local plrSliders = createTwoColumnGrid(playerPage)
 addSlider(plrSliders, "WalkSpeed", 16, 250, state.speedValue, "", function(v) state.speedValue = v; if state.speedEnabled and localPlayer.Character then localPlayer.Character.Humanoid.WalkSpeed = v end end)
 addSlider(plrSliders, "JumpPower", 50, 300, state.jumpValue, "", function(v) state.jumpValue = v; if state.jumpEnabled and localPlayer.Character then localPlayer.Character.Humanoid.UseJumpPower = true; localPlayer.Character.Humanoid.JumpPower = v end end)
 
+addSectionHeader(playerPage, "Spin Bot")
+local spinGrid = createTwoColumnGrid(playerPage)
+local spinToggleSetter = addCapsuleToggle(spinGrid, "Spin Bot", state.spinBotEnabled, function(v) state.spinBotEnabled = v end)
+local spinBindButton = Instance.new("TextButton")
+spinBindButton.LayoutOrder = nextOrder(); spinBindButton.Size = UDim2.new(1,0,0,36)
+spinBindButton.BackgroundColor3 = THEME.CardBg; spinBindButton.TextColor3 = THEME.Text
+spinBindButton.Font = Enum.Font.GothamBold; spinBindButton.TextSize = 11
+spinBindButton.Text = "SPIN BIND: " .. string.upper(state.spinBotBind.Name); spinBindButton.Parent = playerPage
+Instance.new("UICorner", spinBindButton).CornerRadius = UDim.new(0,9)
+local spinBindStroke = Instance.new("UIStroke", spinBindButton); spinBindStroke.Color = THEME.NeonBlue
+spinBindButton.MouseButton1Click:Connect(function()
+    state.waitingSpinBind = true
+    spinBindButton.Text = "PRESS ANY KEY..."
+end)
+addSlider(playerPage, "Spin Speed", 1, 100, state.spinBotSpeed, "%", function(v) state.spinBotSpeed = math.floor(v) end)
+
+addSectionHeader(playerPage, "Radar")
+local radarGrid = createTwoColumnGrid(playerPage)
+addCapsuleToggle(radarGrid, "Radar", state.radarEnabled, function(v) state.radarEnabled = v end)
+addCapsuleToggle(radarGrid, "Radar Team Check", state.radarTeamCheck, function(v) state.radarTeamCheck = v end)
+addSlider(playerPage, "Radar Radius", 50, 1000, state.radarRadius, " studs", function(v) state.radarRadius = math.floor(v) end)
+addCapsuleToggle(playerPage, "Spectator List", state.spectatorListEnabled, function(v) state.spectatorListEnabled = v end)
+
 addSectionHeader(playerPage, "Camera & World")
 local worldGrid = createTwoColumnGrid(playerPage)
 addCapsuleToggle(worldGrid, "Custom Camera FOV", state.customFovEnabled, function(v) state.customFovEnabled = v end, true)
@@ -889,21 +917,19 @@ addSectionHeader(fpsPage, "Sound Settings")
 local HIT_SOUND_OPTIONS = {
     { name = "Hit Sound 1", id = "130243157994114" },
     { name = "Hit Sound 2", id = "121566025787365" },
-    { name = "Punch Hit", id = "109316755832781" },
-    { name = "Punch Swing", id = "132176641904643" },
-    { name = "Punch Hit 2", id = "139795256698131" },
-    { name = "Metal Bat", id = "114303603199822" },
-    { name = "Clean Punch", id = "98408313317612" },
-    { name = "Realistic Punch", id = "119380975384107" },
+    { name = "Sonic Ring", id = "92724290372559" },
+    { name = "Futuristic Hit", id = "7147454322" },
+    { name = "Clean Bell", id = "140323850218372" },
 }
 local KILL_SOUND_OPTIONS = {
+    { name = "Ultrakill", id = "937885646" },
     { name = "Killpop", id = "124823874897118" },
-    { name = "Kill Sound Effect", id = "78160779483835" },
-    { name = "Ultra Kill", id = "937885646" },
-    { name = "Shatter", id = "17405655409" },
-    { name = "Roblox Default", id = "134603827655529" },
+    { name = "Arthur Morgan Honor Loss", id = "137176923000279" },
+    { name = "TSB Kill Sound", id = "139056779819258" },
+    { name = "Kill Sound 2", id = "121852269393566" },
+    { name = "Kill Sound", id = "122153687786981" },
 }
-local DEATH_SOUND_ID = "118749295456779"
+local DEATH_SOUND_ID = "122153687786981"
 local activeShinePreview
 local function playSelectedShineSound(soundId, volume)
     local id = tostring(soundId or ""):gsub("rbxassetid://", ""):gsub("%s", "")
@@ -955,7 +981,7 @@ local function playSelectedShineSound(soundId, volume)
 end
 local soundToggleGrid = createTwoColumnGrid(fpsPage)
 addCapsuleToggle(soundToggleGrid, "Hit Sound", state.hitSoundEnabled, function(v) state.hitSoundEnabled = v end)
-addCapsuleToggle(soundToggleGrid, "Death Sound", state.deathSoundEnabled, function(v) state.deathSoundEnabled = v end)
+addCapsuleToggle(soundToggleGrid, "Kill Sound", state.deathSoundEnabled, function(v) state.deathSoundEnabled = v end)
 local hitSoundChoiceButton = Instance.new("TextButton")
 hitSoundChoiceButton.LayoutOrder = nextOrder()
 hitSoundChoiceButton.Size = UDim2.new(1, 0, 0, 38)
@@ -1005,7 +1031,7 @@ deathSoundButton.TextColor3 = THEME.Text
 deathSoundButton.Font = Enum.Font.GothamBold
 deathSoundButton.TextSize = 12
 deathSoundButton.AutoButtonColor = false
-deathSoundButton.Text = "PREVIEW DEATH SOUND"
+deathSoundButton.Text = "PREVIEW KILL SOUND"
 deathSoundButton.Parent = fpsPage
 Instance.new("UICorner", deathSoundButton).CornerRadius = UDim.new(0, 10)
 local deathSoundStroke = Instance.new("UIStroke", deathSoundButton)
@@ -1025,7 +1051,7 @@ deathSoundInput.Font = Enum.Font.Gotham
 deathSoundInput.TextSize = 12
 deathSoundInput.ClearTextOnFocus = false
 deathSoundInput.Text = tostring(state.deathSoundId or DEATH_SOUND_ID)
-deathSoundInput.PlaceholderText = "Death Sound ID"
+deathSoundInput.PlaceholderText = "Kill Sound ID"
 deathSoundInput.Parent = fpsPage
 Instance.new("UICorner", deathSoundInput).CornerRadius = UDim.new(0, 9)
 local deathInputStroke = Instance.new("UIStroke", deathSoundInput)
@@ -1074,11 +1100,13 @@ local SKY_PRESETS = {
     ["Crimson Red"] = { modelId=136055162054954 },
     ["Pure White"] = { modelId=11756106020 },
     ["Toxic Matrix"] = { modelId=348361280 },
+    ["Navy Blue Anime Sky"] = { modelId=100463004425072 },
 }
 local SKY_ACCENTS = {
     ["Pitch Black"] = Color3.fromRGB(235,240,248), ["Crimson Red"] = Color3.fromRGB(240,42,65),
     ["Pure White"] = Color3.fromRGB(245,248,255), ["Neon Purple"] = Color3.fromRGB(155,85,255),
     ["Toxic Matrix"] = Color3.fromRGB(25,210,115),
+    ["Navy Blue Anime Sky"] = Color3.fromRGB(56,152,255),
 }
 local skyCache = {}
 local skyOriginal = Lighting:FindFirstChildOfClass("Sky") and Lighting:FindFirstChildOfClass("Sky"):Clone() or nil
@@ -1208,6 +1236,7 @@ makeSkyButton("Crimson Red", SKY_ACCENTS["Crimson Red"])
 makeSkyButton("Pure White", SKY_ACCENTS["Pure White"])
 makeSkyButton("Neon Purple", SKY_ACCENTS["Neon Purple"])
 makeSkyButton("Toxic Matrix", SKY_ACCENTS["Toxic Matrix"])
+makeSkyButton("Navy Blue Anime Sky", SKY_ACCENTS["Navy Blue Anime Sky"])
 
 local resetGraphicsBtn=Instance.new("TextButton")
 resetGraphicsBtn.BackgroundColor3=Color3.fromRGB(55,60,72); resetGraphicsBtn.Text="RESET ALL GRAPHICS"
@@ -1231,6 +1260,7 @@ local settingsPage = createScrollPage(false)
 addSectionHeader(settingsPage, "Interface & Controls")
 local settingsGrid = createTwoColumnGrid(settingsPage)
 addCapsuleToggle(settingsGrid, "Click Sounds", true, function(v) state.clickSoundEnabled = v end, false)
+addCapsuleToggle(settingsGrid, "System Monitor", state.systemMonitorEnabled, function(v) state.systemMonitorEnabled = v end, false)
 addCapsuleToggle(settingsGrid, "Neon Glass", false, function(v)
     local transparency = v and 0.30 or 0
     for _, obj in ipairs(root:GetDescendants()) do
@@ -1250,13 +1280,69 @@ local accentThemes = {
     {"Midnight Blue", Color3.fromRGB(56,152,255)},
     {"Crimson Ascension", Color3.fromRGB(230,45,65)},
     {"Emerald Matrix", Color3.fromRGB(35,210,130)},
-    {"New Year Snow", Color3.fromRGB(205,225,255)}
+    {"Midnight Violet", Color3.fromRGB(155,85,255)}
 }
 for _, themeInfo in ipairs(accentThemes) do
     local themeButton = Instance.new("TextButton"); themeButton.BackgroundColor3 = themeInfo[2]; themeButton.Text = themeInfo[1]; themeButton.TextColor3 = Color3.fromRGB(245,248,255); themeButton.Font = Enum.Font.GothamBold; themeButton.TextSize = 10; themeButton.ZIndex = 4; themeButton.Parent = accentGrid
     Instance.new("UICorner", themeButton).CornerRadius = UDim.new(0, 10)
     themeButton.MouseButton1Click:Connect(function() state.theme = themeInfo[1]; applyAccentColor(themeInfo[2]) end)
 end
+addSectionHeader(settingsPage, "Config Manager")
+local configNameBox = Instance.new("TextBox")
+configNameBox.LayoutOrder = nextOrder(); configNameBox.Size = UDim2.new(1,0,0,36)
+configNameBox.BackgroundColor3 = THEME.CardBg; configNameBox.TextColor3 = THEME.Text
+configNameBox.PlaceholderColor3 = THEME.MutedText; configNameBox.PlaceholderText = "Config name"
+configNameBox.Text = "default"; configNameBox.ClearTextOnFocus = false
+configNameBox.Font = Enum.Font.Gotham; configNameBox.TextSize = 12; configNameBox.Parent = settingsPage
+Instance.new("UICorner", configNameBox).CornerRadius = UDim.new(0,8)
+local configStatus = Instance.new("TextLabel")
+configStatus.LayoutOrder = nextOrder(); configStatus.Size = UDim2.new(1,0,0,22)
+configStatus.BackgroundTransparency = 1; configStatus.Text = "Configs: shine/configs"
+configStatus.TextColor3 = THEME.MutedText; configStatus.Font = Enum.Font.Gotham; configStatus.TextSize = 10
+configStatus.Parent = settingsPage
+local function makeConfigAction(label, callback)
+    local b = Instance.new("TextButton"); b.LayoutOrder = nextOrder(); b.Size = UDim2.new(1,0,0,34)
+    b.BackgroundColor3 = THEME.CardBg; b.TextColor3 = THEME.Text; b.Font = Enum.Font.GothamBold
+    b.TextSize = 11; b.Text = label; b.Parent = settingsPage
+    Instance.new("UICorner",b).CornerRadius = UDim.new(0,8)
+    local st = Instance.new("UIStroke",b); st.Color = THEME.NeonBlue
+    b.MouseButton1Click:Connect(function()
+        selectedConfigName = configNameBox.Text
+        local ok, message = callback(selectedConfigName)
+        configStatus.Text = message
+    end)
+end
+makeConfigAction("SAVE CONFIG", function(name) return saveConfig(name) end)
+makeConfigAction("LOAD CONFIG", function(name) return loadConfig(name) end)
+makeConfigAction("CREATE / OVERWRITE CONFIG", function(name) return saveConfig(name) end)
+makeConfigAction("DELETE CONFIG", function(name)
+    if not ensureConfigFolder() then return false,"File API unavailable" end
+    name = tostring(name or ""):gsub("[^%w_%-]","")
+    local path = configFolder .. "/" .. name .. ".json"
+    if name == "" or not isfile(path) or type(delfile) ~= "function" then return false,"Delete unavailable / config missing" end
+    local ok = pcall(delfile,path)
+    return ok, ok and "Deleted" or "Delete failed"
+end)
+makeConfigAction("REFRESH CONFIG LIST", function()
+    if not ensureConfigFolder() then return false,"File API unavailable" end
+    if type(listfiles) ~= "function" then return false,"List API unavailable" end
+    local ok, files = pcall(listfiles,configFolder)
+    if not ok then return false,"Refresh failed" end
+    local names = {}
+    for _, path in ipairs(files) do
+        local name = tostring(path):match("([^/\\\\]+)%.json$")
+        if name then table.insert(names,name) end
+    end
+    table.sort(names)
+    return true, #names > 0 and ("Configs: " .. table.concat(names,", ")) or "No configs"
+end)
+local autoLoadToggle = addCapsuleToggle(settingsPage, "Auto Load Default Config", false, function(enabled)
+    state.autoLoadConfig = enabled
+    if enabled and loadConfig then
+        local ok, message = loadConfig("default")
+        configStatus.Text = message
+    end
+end, false)
 addSectionHeader(settingsPage, "Danger Zone")
 local unloadButton = Instance.new("TextButton")
 unloadButton.Name = "ShineUnloadButton"
@@ -2020,6 +2106,178 @@ addConn(Players.PlayerRemoving:Connect(function(plr)
     if refreshAllESP then refreshAllESP() end
 end))
 
+-- SHINE runtime additions: Spin Bot, Radar, Spectator List and System Monitor.
+local spinAngle = 0
+addConn(RunService.Heartbeat:Connect(function(dt)
+    if unloaded or not state.spinBotEnabled then return end
+    local character = localPlayer.Character
+    local hrp = character and character:FindFirstChild("HumanoidRootPart")
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if hrp and humanoid and humanoid.Health > 0 then
+        spinAngle = (spinAngle + math.rad(360 * (state.spinBotSpeed / 50)) * dt) % (math.pi * 2)
+        local pos = hrp.Position
+        hrp.CFrame = CFrame.new(pos) * CFrame.Angles(0, spinAngle, 0)
+    end
+end))
+
+local radarFrame = Instance.new("Frame")
+radarFrame.Name = "ShineRadar"; radarFrame.Size = UDim2.fromOffset(170,170)
+radarFrame.Position = UDim2.new(0,18,0.5,-85); radarFrame.BackgroundColor3 = THEME.PanelBg
+radarFrame.BackgroundTransparency = 0.12; radarFrame.Visible = false; radarFrame.Parent = ScreenGui
+Instance.new("UICorner", radarFrame).CornerRadius = UDim.new(1,0)
+local radarStroke = Instance.new("UIStroke", radarFrame); radarStroke.Color = THEME.NeonBlue
+local radarCenter = Instance.new("Frame"); radarCenter.Size = UDim2.fromOffset(7,7)
+radarCenter.Position = UDim2.fromScale(0.5,0.5); radarCenter.AnchorPoint = Vector2.new(0.5,0.5)
+radarCenter.BackgroundColor3 = THEME.NeonBlue; radarCenter.BorderSizePixel = 0; radarCenter.Parent = radarFrame
+Instance.new("UICorner", radarCenter).CornerRadius = UDim.new(1,0)
+for _, scale in ipairs({0.33,0.66}) do
+    local ring = Instance.new("Frame"); ring.Size = UDim2.fromScale(scale,scale)
+    ring.Position = UDim2.fromScale(0.5,0.5); ring.AnchorPoint = Vector2.new(0.5,0.5)
+    ring.BackgroundTransparency = 1; ring.Parent = radarFrame
+    Instance.new("UICorner", ring).CornerRadius = UDim.new(1,0)
+    local st = Instance.new("UIStroke", ring); st.Color = THEME.StrokeDark; st.Thickness = 1
+end
+local radarDots = {}
+local function clearRadarDots()
+    for plr, dot in pairs(radarDots) do if dot then dot:Destroy() end; radarDots[plr] = nil end
+end
+local spectatorFrame = Instance.new("Frame")
+spectatorFrame.Name = "ShineSpectators"; spectatorFrame.Size = UDim2.fromOffset(190,130)
+spectatorFrame.Position = UDim2.new(1,-208,0.5,-65); spectatorFrame.BackgroundColor3 = THEME.PanelBg
+spectatorFrame.BackgroundTransparency = 0.08; spectatorFrame.Visible = false; spectatorFrame.Parent = ScreenGui
+Instance.new("UICorner", spectatorFrame).CornerRadius = UDim.new(0,10)
+local spectatorStroke = Instance.new("UIStroke", spectatorFrame); spectatorStroke.Color = THEME.NeonBlue
+local spectatorTitle = Instance.new("TextLabel"); spectatorTitle.Size = UDim2.new(1,-12,0,24)
+spectatorTitle.Position = UDim2.fromOffset(8,4); spectatorTitle.BackgroundTransparency = 1
+spectatorTitle.Text = "SPECTATORS"; spectatorTitle.TextColor3 = THEME.Text
+spectatorTitle.Font = Enum.Font.GothamBold; spectatorTitle.TextSize = 11
+spectatorTitle.TextXAlignment = Enum.TextXAlignment.Left; spectatorTitle.Parent = spectatorFrame
+local spectatorText = Instance.new("TextLabel"); spectatorText.Size = UDim2.new(1,-16,1,-34)
+spectatorText.Position = UDim2.fromOffset(8,30); spectatorText.BackgroundTransparency = 1
+spectatorText.Text = "No spectators detected"; spectatorText.TextColor3 = THEME.MutedText
+spectatorText.Font = Enum.Font.Gotham; spectatorText.TextSize = 10
+spectatorText.TextWrapped = true; spectatorText.TextYAlignment = Enum.TextYAlignment.Top
+spectatorText.TextXAlignment = Enum.TextXAlignment.Left; spectatorText.Parent = spectatorFrame
+local monitorLabel = Instance.new("TextLabel")
+monitorLabel.Name = "ShineSystemMonitor"; monitorLabel.Size = UDim2.fromOffset(210,58)
+monitorLabel.Position = UDim2.new(0,18,1,-76); monitorLabel.BackgroundColor3 = THEME.PanelBg
+monitorLabel.BackgroundTransparency = 0.12; monitorLabel.TextColor3 = THEME.Text
+monitorLabel.Font = Enum.Font.RobotoMono; monitorLabel.TextSize = 10
+monitorLabel.TextXAlignment = Enum.TextXAlignment.Left; monitorLabel.TextYAlignment = Enum.TextYAlignment.Center
+monitorLabel.Visible = true; monitorLabel.Parent = ScreenGui
+Instance.new("UICorner", monitorLabel).CornerRadius = UDim.new(0,8)
+local monitorStroke = Instance.new("UIStroke", monitorLabel); monitorStroke.Color = THEME.NeonBlue
+local monitorStarted = os.clock()
+local radarAccumulator, monitorAccumulator, spectatorAccumulator = 0,0,0
+addConn(RunService.Heartbeat:Connect(function(dt)
+    if unloaded then return end
+    radarAccumulator += dt; monitorAccumulator += dt; spectatorAccumulator += dt
+    radarFrame.Visible = state.radarEnabled
+    spectatorFrame.Visible = state.spectatorListEnabled
+    monitorLabel.Visible = state.systemMonitorEnabled
+    if radarAccumulator >= 0.12 then
+        radarAccumulator = 0
+        local myRoot = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if state.radarEnabled and myRoot then
+            for _, plr in ipairs(Players:GetPlayers()) do
+                if plr ~= localPlayer then
+                    local rootPart = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+                    local hum = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+                    local allowed = rootPart and hum and hum.Health > 0 and (not state.radarTeamCheck or not (localPlayer.Team and plr.Team == localPlayer.Team))
+                    if allowed then
+                        local offset = rootPart.Position - myRoot.Position
+                        local range = math.max(1,state.radarRadius)
+                        local x = math.clamp(offset:Dot(myRoot.CFrame.RightVector) / range, -1, 1)
+                        local z = math.clamp(offset:Dot(myRoot.CFrame.LookVector) / range, -1, 1)
+                        local dot = radarDots[plr]
+                        if not dot then
+                            dot = Instance.new("Frame"); dot.Size = UDim2.fromOffset(5,5)
+                            dot.AnchorPoint = Vector2.new(0.5,0.5); dot.BackgroundColor3 = Color3.fromRGB(255,65,75)
+                            dot.BorderSizePixel = 0; dot.Parent = radarFrame
+                            Instance.new("UICorner",dot).CornerRadius = UDim.new(1,0); radarDots[plr] = dot
+                        end
+                        dot.Position = UDim2.fromScale(0.5 + x*0.43, 0.5 - z*0.43)
+                    elseif radarDots[plr] then radarDots[plr]:Destroy(); radarDots[plr] = nil end
+                end
+            end
+        else clearRadarDots() end
+    end
+    if monitorAccumulator >= 1 then
+        monitorAccumulator = 0
+        local fpsText = wmLabel and wmLabel.Text or "-- FPS"
+        local pingText = "N/A"
+        pcall(function() pingText = tostring(math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())) .. " ms" end)
+        monitorLabel.Text = "  " .. fpsText .. "\\n  Ping: " .. pingText .. "\\n  Uptime: " .. tostring(math.floor(os.clock()-monitorStarted)) .. "s"
+    end
+    if spectatorAccumulator >= 2 then
+        spectatorAccumulator = 0
+        if state.spectatorListEnabled then
+            spectatorText.Text = "Spectator detection is unavailable in standard client Lua."
+        end
+    end
+end))
+
+-- Config Manager (executor file API). Configs serialize supported SHINE state and keybinds.
+local configFolder = "shine/configs"
+local selectedConfigName = "default"
+local function configApiAvailable()
+    return type(writefile) == "function" and type(readfile) == "function"
+        and type(isfile) == "function" and type(makefolder) == "function"
+end
+local function ensureConfigFolder()
+    if not configApiAvailable() then return false end
+    pcall(function() if not isfolder("shine") then makefolder("shine") end end)
+    pcall(function() if not isfolder(configFolder) then makefolder(configFolder) end end)
+    return true
+end
+local function configSnapshot()
+    local data = {}
+    local keys = {"aimEnabled","aimHoldRmb","lockTarget","fovVisible","radius","smooth","espEnabled","espChams","espSkeleton","espNames","espBox","espBox2","espHealth","espDistance","espArmor","espTracers","espRainbow","espGlowRainbow","hitEnabled","hitMarkerEnabled","hitSoundEnabled","killSoundEnabled","deathSoundEnabled","hitSoundChoice","killSoundChoice","hitEffectEnabled","hitParticlesEnabled","sonicRingEnabled","stretchEnabled","stretchY","customFovEnabled","customFov","customTimeEnabled","customTime","noFallEnabled","speedEnabled","speedValue","jumpEnabled","jumpValue","spinBotEnabled","spinBotSpeed","radarEnabled","radarRadius","radarTeamCheck","spectatorListEnabled","systemMonitorEnabled","autoLoadConfig","noclipEnabled","flyEnabled","vehSpeedBoost","vehMaxSpeed","vehFly","vehWheelSize","fpsBoost","invisEnabled","clickTpEnabled","freecamEnabled","theme"}
+    for _, key in ipairs(keys) do data[key] = state[key] end
+    data.spinBotBind = state.spinBotBind.Name
+    data.menuKey = state.menuKey.Name
+    data.invisKey = state.invisKey.Name
+    data.playerBinds = {}
+    for key, value in pairs(state.playerBinds) do data.playerBinds[key] = value.Name end
+    return data
+end
+saveConfig = function(name)
+    if not ensureConfigFolder() then return false,"File API unavailable" end
+    name = tostring(name or selectedConfigName):gsub("[^%w_%-]","")
+    if name == "" then return false,"Invalid name" end
+    selectedConfigName = name
+    local ok, encoded = pcall(function() return HttpService:JSONEncode(configSnapshot()) end)
+    if not ok then return false,"Encode failed" end
+    local wrote = pcall(writefile, configFolder .. "/" .. name .. ".json", encoded)
+    return wrote, wrote and "Saved" or "Write failed"
+end
+loadConfig = function(name)
+    if not ensureConfigFolder() then return false,"File API unavailable" end
+    name = tostring(name or selectedConfigName):gsub("[^%w_%-]","")
+    local path = configFolder .. "/" .. name .. ".json"
+    if not isfile(path) then return false,"Not found" end
+    local ok, data = pcall(function() return HttpService:JSONDecode(readfile(path)) end)
+    if not ok or type(data) ~= "table" then return false,"Invalid config" end
+    for key, value in pairs(data) do
+        if key == "spinBotBind" or key == "menuKey" or key == "invisKey" then
+            local success, enumValue = pcall(function() return Enum.KeyCode[value] end)
+            if success and enumValue then state[key] = enumValue end
+        elseif key == "playerBinds" and type(value) == "table" then
+            for bindName, keyName in pairs(value) do
+                local success, enumValue = pcall(function() return Enum.KeyCode[keyName] end)
+                if success and enumValue and state.playerBinds[bindName] ~= nil then state.playerBinds[bindName] = enumValue end
+            end
+        elseif state[key] ~= nil and type(value) == type(state[key]) then
+            state[key] = value
+        end
+    end
+    if state.fpsBoost and setMatteFPSBoost then setMatteFPSBoost(true) end
+    if state.freecamEnabled and setFreecam then setFreecam(true) end
+    if refreshAllESP then refreshAllESP() end
+    if spinBindButton then spinBindButton.Text = "SPIN BIND: " .. string.upper(state.spinBotBind.Name) end
+    return true,"Loaded"
+end
+
 local isOpen = true
 addConn(UserInputService.InputBegan:Connect(function(input, processed)
     if unloaded then return end
@@ -2037,6 +2295,16 @@ addConn(UserInputService.InputBegan:Connect(function(input, processed)
         end
         return
     end
+    if input.UserInputType == Enum.UserInputType.Keyboard and state.waitingSpinBind then
+        local key = input.KeyCode
+        if key == Enum.KeyCode.Backspace or key == Enum.KeyCode.Delete then key = Enum.KeyCode.None end
+        state.spinBotBind = key
+        state.waitingSpinBind = false
+        if spinBindButton and spinBindButton.Parent then
+            spinBindButton.Text = "SPIN BIND: " .. (key == Enum.KeyCode.None and "NONE" or string.upper(key.Name))
+        end
+        return
+    end
     if input.UserInputType == Enum.UserInputType.Keyboard and state.waitingMenuBind then
         state.menuKey = input.KeyCode; state.waitingMenuBind = false
         if menuBindButton and menuBindButton.Parent then menuBindButton.Text = "MENU KEY: " .. string.upper(input.KeyCode.Name) .. " (CLICK TO REBIND)" end
@@ -2048,6 +2316,11 @@ addConn(UserInputService.InputBegan:Connect(function(input, processed)
         return
     end
     if not processed and input.UserInputType == Enum.UserInputType.Keyboard then
+        if state.spinBotBind ~= Enum.KeyCode.None and input.KeyCode == state.spinBotBind then
+            state.spinBotEnabled = not state.spinBotEnabled
+            if spinToggleSetter then spinToggleSetter(state.spinBotEnabled) end
+            return
+        end
         for bindName, boundKey in pairs(state.playerBinds) do
             if boundKey ~= Enum.KeyCode.None and input.KeyCode == boundKey then
                 local setter = playerToggleSetters and playerToggleSetters[bindName]
@@ -2078,6 +2351,9 @@ unloadShine = function()
     if unloaded then return end
     unloaded = true
     state.aimEnabled = false
+    state.spinBotEnabled = false
+    state.radarEnabled = false
+    state.spectatorListEnabled = false
     state.espEnabled = false
     state.noclipEnabled = false
     state.flyEnabled = false
@@ -2096,6 +2372,7 @@ unloadShine = function()
     state.noFallEnabled = false
     state.contrastEnabled = false
     pcall(function() if shineContrastEffect then shineContrastEffect:Destroy() end end)
+    pcall(clearRadarDots)
     pcall(function() if setFreecam then setFreecam(false) end end)
     pcall(function() if workspace.CurrentCamera then workspace.CurrentCamera.FieldOfView = originalCameraFov end end)
     pcall(function() Lighting.ClockTime = originalClockTime end)
@@ -2152,6 +2429,8 @@ unloadShine = function()
     end)
     if _G.ToggleFly then _G.ToggleFly = nil end
 end
+
+if state.autoLoadConfig and loadConfig then pcall(loadConfig, "default") end
 
 if not unloaded then
     root.Visible = true
