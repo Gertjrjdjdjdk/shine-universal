@@ -36,6 +36,7 @@ local state = {
     espHealth = true, espDistance = true, espArmor = true, espTracers = false, espTracerColor = Color3.fromRGB(255,255,255),
     espRainbow = false, espGlowRainbow = false, espBoxFill = false, espHealthText = true, espRoleEnabled = false,
     espRoleMurdererColor = Color3.fromRGB(255,55,65), espRoleSheriffColor = Color3.fromRGB(70,220,255), espRoleInnocentColor = Color3.fromRGB(245,245,245),
+    espColorOverrides = {}, skyTheme = "Pitch Black",
     hitEnabled = true, hitMarkerEnabled = true, hitSoundEnabled = false, killSoundEnabled = true, hitSoundChoice = 1, killSoundChoice = 1, hitEffectEnabled = true,
     hitParticlesEnabled = true, sonicRingEnabled = false, hitMarkerSize = 10, hitMarkerDuration = 0.5,
     hitColor = Color3.fromRGB(255,255,255),
@@ -719,11 +720,11 @@ addCapsuleToggle(visGrid, "RGB / Rainbow Colors", state.espRainbow, function(v) 
 espToggleSetters.ESPTracers = addCapsuleToggle(visGrid, "Tracers (Lines)", state.espTracers, function(v) state.espTracers = v end, true, "ESPTracers")
 addCapsuleToggle(visGrid, "Box Fill", state.espBoxFill, function(v) state.espBoxFill = v end)
 espToggleSetters.ESPRole = addCapsuleToggle(visGrid, "Player Roles", state.espRoleEnabled, function(v) state.espRoleEnabled = v end, true, "ESPRole")
-addRGBControls(visualsPage, "Tracer Color", state.espTracerColor, function(c) state.espTracerColor = c end)
-addRGBControls(visualsPage, "ESP / Name / Chams Color", state.espColor, function(c) state.espColor = c; if refreshAllESP then refreshAllESP() end end)
-addRGBControls(visualsPage, "2D Box Color", state.espBox2Color, function(c) state.espBox2Color = c; if refreshAllESP then refreshAllESP() end end)
-addRGBControls(visualsPage, "3D Box Color", state.espBoxColor, function(c) state.espBoxColor = c; if refreshAllESP then refreshAllESP() end end)
-addRGBControls(visualsPage, "Skeleton Color", state.espSkeletonColor, function(c) state.espSkeletonColor = c end)
+addRGBControls(visualsPage, "Tracer Color", state.espTracerColor, function(c) state.espTracerColor = c; state.espColorOverrides.espTracerColor = true end)
+addRGBControls(visualsPage, "ESP / Name / Chams Color", state.espColor, function(c) state.espColor = c; state.espColorOverrides.espColor = true end)
+addRGBControls(visualsPage, "2D Box Color", state.espBox2Color, function(c) state.espBox2Color = c; state.espColorOverrides.espBox2Color = true end)
+addRGBControls(visualsPage, "3D Box Color", state.espBoxColor, function(c) state.espBoxColor = c; state.espColorOverrides.espBoxColor = true end)
+addRGBControls(visualsPage, "Skeleton Color", state.espSkeletonColor, function(c) state.espSkeletonColor = c; state.espColorOverrides.espSkeletonColor = true end)
 addRGBControls(visualsPage, "Murderer Role Color", state.espRoleMurdererColor, function(c) state.espRoleMurdererColor = c end)
 addRGBControls(visualsPage, "Sheriff Role Color", state.espRoleSheriffColor, function(c) state.espRoleSheriffColor = c end)
 addRGBControls(visualsPage, "Innocent Role Color", state.espRoleInnocentColor, function(c) state.espRoleInnocentColor = c end)
@@ -1061,7 +1062,15 @@ local function applySkyTheme(themeName)
     Lighting.Brightness=1.25
     Lighting.Ambient=Color3.fromRGB(155,155,160)
     Lighting.OutdoorAmbient=Color3.fromRGB(165,165,170)
-    applyAccentColor(SKY_ACCENTS[themeName])
+    state.skyTheme = themeName
+    local accent = SKY_ACCENTS[themeName]
+    if accent then
+        local defaults = {"espColor","espBoxColor","espBox2Color","espSkeletonColor","espTracerColor","espArmorColor"}
+        for _, key in ipairs(defaults) do
+            if not state.espColorOverrides[key] then state[key] = accent end
+        end
+    end
+    applyAccentColor(accent)
     return true
 end
 
@@ -2061,20 +2070,20 @@ Instance.new("UICorner", spectatorFrame).CornerRadius = UDim.new(0,10)
 local spectatorStroke = Instance.new("UIStroke", spectatorFrame); spectatorStroke.Color = THEME.NeonBlue
 local spectatorTitle = Instance.new("TextLabel"); spectatorTitle.Size = UDim2.new(1,-12,0,24)
 spectatorTitle.Position = UDim2.fromOffset(8,4); spectatorTitle.BackgroundTransparency = 1
-spectatorTitle.Text = "SPECTATORS"; spectatorTitle.TextColor3 = THEME.Text
+spectatorTitle.Text = "SPECTATOR STATUS"; spectatorTitle.TextColor3 = THEME.Text
 spectatorTitle.Font = Enum.Font.GothamBold; spectatorTitle.TextSize = 11
 spectatorTitle.TextXAlignment = Enum.TextXAlignment.Left; spectatorTitle.Parent = spectatorFrame
 local spectatorText = Instance.new("TextLabel"); spectatorText.Size = UDim2.new(1,-16,1,-34)
 spectatorText.Position = UDim2.fromOffset(8,30); spectatorText.BackgroundTransparency = 1
-spectatorText.Text = "No spectators detected"; spectatorText.TextColor3 = THEME.MutedText
+spectatorText.Text = "Roblox does not expose remote camera targets to this client."; spectatorText.TextColor3 = THEME.MutedText
 spectatorText.Font = Enum.Font.Gotham; spectatorText.TextSize = 10
 spectatorText.TextWrapped = true; spectatorText.TextYAlignment = Enum.TextYAlignment.Top
 spectatorText.TextXAlignment = Enum.TextXAlignment.Left; spectatorText.Parent = spectatorFrame
 local monitorLabel = Instance.new("TextLabel")
-monitorLabel.Name = "ShineSystemMonitor"; monitorLabel.Size = UDim2.fromOffset(210,58)
+monitorLabel.Name = "ShineSystemMonitor"; monitorLabel.Size = UDim2.fromOffset(230,72)
 monitorLabel.Position = UDim2.new(0,18,1,-76); monitorLabel.BackgroundColor3 = THEME.PanelBg
 monitorLabel.BackgroundTransparency = 0.12; monitorLabel.TextColor3 = THEME.Text
-monitorLabel.Font = Enum.Font.RobotoMono; monitorLabel.TextSize = 10
+monitorLabel.Font = Enum.Font.RobotoMono; monitorLabel.TextSize = 9
 monitorLabel.TextXAlignment = Enum.TextXAlignment.Left; monitorLabel.TextYAlignment = Enum.TextYAlignment.Center
 monitorLabel.Visible = true; monitorLabel.Parent = ScreenGui
 Instance.new("UICorner", monitorLabel).CornerRadius = UDim.new(0,8)
@@ -2122,7 +2131,12 @@ addConn(RunService.Heartbeat:Connect(function(dt)
         local fpsText = wmLabel and wmLabel.Text or "-- FPS"
         local pingText = "N/A"
         pcall(function() pingText = tostring(math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())) .. " ms" end)
-        monitorLabel.Text = "  " .. fpsText .. "\n  Ping: " .. pingText .. "\n  Uptime: " .. tostring(math.floor(os.clock()-monitorStarted)) .. "s"
+        local modules = {}
+        if state.espEnabled then table.insert(modules,"ESP") end
+        if state.spinBotEnabled then table.insert(modules,"Spin") end
+        if state.radarEnabled then table.insert(modules,"Radar") end
+        if state.fpsBoost then table.insert(modules,"FPS") end
+        monitorLabel.Text = "  " .. fpsText .. "\n  Ping: " .. pingText .. "\n  Modules: " .. (#modules>0 and table.concat(modules,", ") or "None") .. "\n  Uptime: " .. tostring(math.floor(os.clock()-monitorStarted)) .. "s"
     end
     if spectatorAccumulator >= 2 then
         spectatorAccumulator = 0
@@ -2147,8 +2161,9 @@ local function ensureConfigFolder()
 end
 local function configSnapshot()
     local data = {}
-    local keys = {"espEnabled","espChams","espSkeleton","espNames","espBox","espBox2","espHealth","espDistance","espArmor","espTracers","espRainbow","espGlowRainbow","espBoxFill","espHealthText","espRoleEnabled","hitEnabled","hitMarkerEnabled","hitSoundEnabled","killSoundEnabled","hitSoundChoice","killSoundChoice","hitEffectEnabled","hitParticlesEnabled","sonicRingEnabled","stretchEnabled","stretchY","customFovEnabled","customFov","customTimeEnabled","customTime","noFallEnabled","speedEnabled","speedValue","jumpEnabled","jumpValue","spinBotEnabled","spinBotSpeed","radarEnabled","radarRadius","radarTeamCheck","spectatorListEnabled","systemMonitorEnabled","autoLoadConfig","menuScale","watermarkEnabled","watermarkScale","glassTransparency","noclipEnabled","flyEnabled","vehSpeedBoost","vehMaxSpeed","vehFly","vehWheelSize","fpsBoost","invisEnabled","clickTpEnabled","freecamEnabled","theme"}
+    local keys = {"espEnabled","espChams","espSkeleton","espNames","espBox","espBox2","espHealth","espDistance","espArmor","espTracers","espRainbow","espGlowRainbow","espBoxFill","espHealthText","espRoleEnabled","hitEnabled","hitMarkerEnabled","hitSoundEnabled","killSoundEnabled","hitSoundChoice","killSoundChoice","hitEffectEnabled","hitParticlesEnabled","sonicRingEnabled","stretchEnabled","stretchY","customFovEnabled","customFov","customTimeEnabled","customTime","noFallEnabled","speedEnabled","speedValue","jumpEnabled","jumpValue","spinBotEnabled","spinBotSpeed","radarEnabled","radarRadius","radarTeamCheck","spectatorListEnabled","systemMonitorEnabled","autoLoadConfig","menuScale","watermarkEnabled","watermarkScale","glassTransparency","skyTheme","noclipEnabled","flyEnabled","vehSpeedBoost","vehMaxSpeed","vehFly","vehWheelSize","fpsBoost","invisEnabled","clickTpEnabled","freecamEnabled","theme"}
     for _, key in ipairs(keys) do data[key] = state[key] end
+    data.espColorOverrides = state.espColorOverrides
     data.colors = {}
     for _, key in ipairs({"espColor","espHpColor","espArmorColor","espBoxColor","espBox2Color","espSkeletonColor","espHeadColor","espTracerColor","hitColor","espRoleMurdererColor","espRoleSheriffColor","espRoleInnocentColor"}) do
         local color = state[key]
@@ -2207,6 +2222,7 @@ loadConfig = function(name)
     if state.fpsBoost and setMatteFPSBoost then setMatteFPSBoost(true) end
     if state.freecamEnabled and setFreecam then setFreecam(true) end
     if refreshAllESP then refreshAllESP() end
+    if state.skyTheme and applySkyTheme then pcall(applySkyTheme,state.skyTheme) end
     uiScale.Scale = state.menuScale or 1
     Watermark.Visible = state.watermarkEnabled ~= false
     Watermark.Size = UDim2.fromOffset(156*(state.watermarkScale or 1),28*(state.watermarkScale or 1))
