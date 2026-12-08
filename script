@@ -43,7 +43,7 @@ local state = {
     stretchEnabled = false, stretchY = 0.7, customFovEnabled = false, customFov = 70, customTimeEnabled = false, customTime = 14, noFallEnabled = false,
     speedEnabled = false, speedValue = 16, jumpEnabled = false, jumpValue = 50,
     spinBotEnabled = false, spinBotSpeed = 50, spinBotBind = Enum.KeyCode.None, waitingSpinBind = false,
-    autoLoadConfig = false,
+    autoLoadConfig = false, menuScale = 1, watermarkEnabled = true, watermarkScale = 1, glassTransparency = 0.15,
     radarEnabled = false, radarRadius = 250, radarTeamCheck = true,
     spectatorListEnabled = false, systemMonitorEnabled = true,
     noclipEnabled = false, flyEnabled = false, vehSpeedBoost = false, vehMaxSpeed = 200,
@@ -702,6 +702,8 @@ end
 
 local visualsPage = createScrollPage(true)
 local espToggleSetters = {}
+sectionHeaderBar.Visible = true
+shTitle.Text = "Visuals  //  Настройки отображения"
 addMasterSwitch(visualsPage, "Visuals Overlay", state.espEnabled, function(v) state.espEnabled = v; if refreshAllESP then refreshAllESP() end end)
 addSectionHeader(visualsPage, "Overlay Elements")
 local visGrid = createTwoColumnGrid(visualsPage)
@@ -746,8 +748,6 @@ addSectionHeader(visualsPage, "Hit Feedback")
 local hitGrid = createTwoColumnGrid(visualsPage)
 addCapsuleToggle(hitGrid, "Hit Feedback Enabled", state.hitEnabled, function(v) state.hitEnabled = v end)
 addCapsuleToggle(hitGrid, "Hit Marker", state.hitMarkerEnabled, function(v) state.hitMarkerEnabled = v end)
-addCapsuleToggle(hitGrid, "Hit Sound (Alt)", state.hitSoundEnabled, function(v) state.hitSoundEnabled = v end)
-addCapsuleToggle(hitGrid, "Kill Sound · Killpop", state.killSoundEnabled, function(v) state.killSoundEnabled = v end)
 addCapsuleToggle(hitGrid, "Hit Effect", state.hitEffectEnabled, function(v) state.hitEffectEnabled = v end)
 addCapsuleToggle(hitGrid, "Hit Particles", state.hitParticlesEnabled, function(v) state.hitParticlesEnabled = v end)
 addSlider(visualsPage, "Hitmarker Size", 4, 40, state.hitMarkerSize, "px", function(v) state.hitMarkerSize = math.clamp(v, 4, 40) end)
@@ -770,7 +770,6 @@ local KILL_SOUND_OPTIONS = {
     { name = "Kill Sound 2", id = "121852269393566" },
     { name = "Kill Sound", id = "122153687786981" },
 }
-local DEATH_SOUND_ID = "122153687786981"
 local activeShinePreview
 local function playSelectedShineSound(soundId, volume)
     local id = tostring(soundId or ""):gsub("rbxassetid://", ""):gsub("%s", "")
@@ -879,33 +878,8 @@ local deathSoundStroke = Instance.new("UIStroke", deathSoundButton)
 deathSoundStroke.Color = THEME.NeonBlue
 deathSoundStroke.Thickness = 1
 deathSoundButton.MouseButton1Click:Connect(function()
-    local id = tostring(state.deathSoundId or DEATH_SOUND_ID):gsub("rbxassetid://", ""):gsub("%s", "")
-    if id:match("^%d+$") then playSelectedShineSound(id, 1.2) end
-end)
-local deathSoundInput = Instance.new("TextBox")
-deathSoundInput.LayoutOrder = nextOrder()
-deathSoundInput.Size = UDim2.new(1, 0, 0, 36)
-deathSoundInput.BackgroundColor3 = THEME.CardBg
-deathSoundInput.TextColor3 = THEME.Text
-deathSoundInput.PlaceholderColor3 = THEME.MutedText
-deathSoundInput.Font = Enum.Font.Gotham
-deathSoundInput.TextSize = 12
-deathSoundInput.ClearTextOnFocus = false
-deathSoundInput.Text = tostring(state.deathSoundId or DEATH_SOUND_ID)
-deathSoundInput.PlaceholderText = "Kill Sound ID"
-deathSoundInput.Parent = visualsPage
-Instance.new("UICorner", deathSoundInput).CornerRadius = UDim.new(0, 9)
-local deathInputStroke = Instance.new("UIStroke", deathSoundInput)
-deathInputStroke.Color = THEME.NeonBlue
-deathInputStroke.Thickness = 1
-deathSoundInput.FocusLost:Connect(function(enterPressed)
-    local id = tostring(deathSoundInput.Text):gsub("rbxassetid://", ""):gsub("%s", "")
-    if id:match("^%d+$") then
-        state.deathSoundId = id
-        deathSoundInput.Text = id
-    else
-        deathSoundInput.Text = tostring(state.deathSoundId or DEATH_SOUND_ID)
-    end
+    local selected = KILL_SOUND_OPTIONS[state.killSoundChoice]
+    if selected then playSelectedShineSound(selected.id, 1.2) end
 end)
 local meowButton = Instance.new("TextButton")
 meowButton.LayoutOrder = nextOrder()
@@ -1180,12 +1154,18 @@ addSectionHeader(settingsPage, "Interface & Controls")
 local settingsGrid = createTwoColumnGrid(settingsPage)
 addCapsuleToggle(settingsGrid, "Click Sounds", true, function(v) state.clickSoundEnabled = v end, false)
 addCapsuleToggle(settingsGrid, "System Monitor", state.systemMonitorEnabled, function(v) state.systemMonitorEnabled = v end, false)
+addCapsuleToggle(settingsGrid, "Watermark", state.watermarkEnabled, function(v) state.watermarkEnabled = v; Watermark.Visible = v end, false)
 addCapsuleToggle(settingsGrid, "Neon Glass", false, function(v)
-    local transparency = v and 0.30 or 0
+    state.glassTransparency = v and 0.30 or 0.15
     for _, obj in ipairs(root:GetDescendants()) do
-        if obj:IsA("Frame") and obj.BackgroundColor3 == THEME.MainBg then obj.BackgroundTransparency = transparency end
+        if obj:IsA("Frame") and obj.BackgroundColor3 == THEME.MainBg then obj.BackgroundTransparency = state.glassTransparency end
     end
 end, false)
+addSlider(settingsPage, "Menu Scale", 0.75, 1.25, state.menuScale, "x", function(v) state.menuScale = v; uiScale.Scale = v end)
+addSlider(settingsPage, "Watermark Scale", 0.7, 1.5, state.watermarkScale, "x", function(v)
+    state.watermarkScale = v
+    Watermark.Size = UDim2.fromOffset(156*v,28*v)
+end)
 addSectionHeader(settingsPage, "Menu Key")
 local menuBindButton = Instance.new("TextButton"); menuBindButton.LayoutOrder = nextOrder(); menuBindButton.Size = UDim2.new(1,0,0,38); menuBindButton.BackgroundColor3 = THEME.CardBg; menuBindButton.TextColor3 = THEME.Text; menuBindButton.Font = Enum.Font.GothamBold; menuBindButton.TextSize = 12; menuBindButton.Text = "MENU KEY: LEFTALT (CLICK TO REBIND)"; menuBindButton.Parent = settingsPage
 Instance.new("UICorner", menuBindButton).CornerRadius = UDim.new(0, 10)
@@ -1347,17 +1327,15 @@ local KILL_SOUND_OPTIONS_RUNTIME = {
 local ContentProvider = game:GetService("ContentProvider")
 local preloadedFeedbackSounds = {}
 for _, assetId in ipairs({
-    "130243157994114", "121566025787365", "109316755832781", "132176641904643",
-    "139795256698131", "114303603199822", "98408313317612", "119380975384107",
-    "124823874897118", "78160779483835", "937885646", "17405655409",
-    "134603827655529", "118749295456779",
+    "130243157994114", "121566025787365", "92724290372559", "7147454322", "140323850218372",
+    "124823874897118", "937885646", "137176923000279", "139056779819258",
+    "121852269393566", "122153687786981", "134699420140804",
 }) do
     local preload = Instance.new("Sound")
     preload.SoundId = "rbxassetid://" .. assetId
     preloadedFeedbackSounds[#preloadedFeedbackSounds + 1] = preload
 end
 task.spawn(function() pcall(function() ContentProvider:PreloadAsync(preloadedFeedbackSounds) end) end)
-local LOCAL_DEATH_SOUND_ID = "rbxassetid://118749295456779" -- звук смерти игрока
 local lastLocalShotAt = -10
 local hitMarkerTime, hitMarkerKill = -10, false
 local hitWatched = setmetatable({}, {__mode="k"})
@@ -2169,7 +2147,7 @@ local function ensureConfigFolder()
 end
 local function configSnapshot()
     local data = {}
-    local keys = {"espEnabled","espChams","espSkeleton","espNames","espBox","espBox2","espHealth","espDistance","espArmor","espTracers","espRainbow","espGlowRainbow","espBoxFill","espHealthText","espRoleEnabled","hitEnabled","hitMarkerEnabled","hitSoundEnabled","killSoundEnabled","deathSoundEnabled","hitSoundChoice","killSoundChoice","hitEffectEnabled","hitParticlesEnabled","sonicRingEnabled","stretchEnabled","stretchY","customFovEnabled","customFov","customTimeEnabled","customTime","noFallEnabled","speedEnabled","speedValue","jumpEnabled","jumpValue","spinBotEnabled","spinBotSpeed","radarEnabled","radarRadius","radarTeamCheck","spectatorListEnabled","systemMonitorEnabled","autoLoadConfig","noclipEnabled","flyEnabled","vehSpeedBoost","vehMaxSpeed","vehFly","vehWheelSize","fpsBoost","invisEnabled","clickTpEnabled","freecamEnabled","theme"}
+    local keys = {"espEnabled","espChams","espSkeleton","espNames","espBox","espBox2","espHealth","espDistance","espArmor","espTracers","espRainbow","espGlowRainbow","espBoxFill","espHealthText","espRoleEnabled","hitEnabled","hitMarkerEnabled","hitSoundEnabled","killSoundEnabled","hitSoundChoice","killSoundChoice","hitEffectEnabled","hitParticlesEnabled","sonicRingEnabled","stretchEnabled","stretchY","customFovEnabled","customFov","customTimeEnabled","customTime","noFallEnabled","speedEnabled","speedValue","jumpEnabled","jumpValue","spinBotEnabled","spinBotSpeed","radarEnabled","radarRadius","radarTeamCheck","spectatorListEnabled","systemMonitorEnabled","autoLoadConfig","menuScale","watermarkEnabled","watermarkScale","glassTransparency","noclipEnabled","flyEnabled","vehSpeedBoost","vehMaxSpeed","vehFly","vehWheelSize","fpsBoost","invisEnabled","clickTpEnabled","freecamEnabled","theme"}
     for _, key in ipairs(keys) do data[key] = state[key] end
     data.colors = {}
     for _, key in ipairs({"espColor","espHpColor","espArmorColor","espBoxColor","espBox2Color","espSkeletonColor","espHeadColor","espTracerColor","hitColor","espRoleMurdererColor","espRoleSheriffColor","espRoleInnocentColor"}) do
@@ -2229,6 +2207,9 @@ loadConfig = function(name)
     if state.fpsBoost and setMatteFPSBoost then setMatteFPSBoost(true) end
     if state.freecamEnabled and setFreecam then setFreecam(true) end
     if refreshAllESP then refreshAllESP() end
+    uiScale.Scale = state.menuScale or 1
+    Watermark.Visible = state.watermarkEnabled ~= false
+    Watermark.Size = UDim2.fromOffset(156*(state.watermarkScale or 1),28*(state.watermarkScale or 1))
     if spinBindButton then spinBindButton.Text = "SPIN BIND: " .. string.upper(state.spinBotBind.Name) end
     if spinToggleSetter then spinToggleSetter(state.spinBotEnabled) end
     if espToggleSetters then
