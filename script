@@ -32,8 +32,6 @@ end
 
 local state = {
     aimEnabled = true, aimHoldRmb = true, lockTarget = true,
-    silentAimEnabled = false, silentFov = 180, silentHitChance = 100, silentPrediction = 0,
-    silentTeamCheck = true, silentVisibleCheck = true, silentTargetPart = "Head",
     fovVisible = false, radius = 180, smooth = 1.0, menuKey = Enum.KeyCode.LeftAlt, bone = "Head",
     espEnabled = true, espChams = true, espSkeleton = true, espNames = true, espBox = true, espBox2 = true,
     espHealth = true, espDistance = true, espArmor = true, espTracers = false, espTracerColor = Color3.fromRGB(255,255,255),
@@ -723,7 +721,6 @@ end
 
 -- Вкладки и наполнение
 local vectorPage = createTopTab("Vector", "aim")
-local silentPage = createTopTab("Silent", "eye")
 local triggerPage = createTopTab("Trigger", "user")
 local damagePage = createTopTab("Damage", "gear")
 
@@ -743,50 +740,6 @@ Instance.new("UICorner", boneCycle).CornerRadius = UDim.new(0, 10)
 local boneOptions = {"Head", "UpperTorso", "HumanoidRootPart", "LeftUpperArm", "RightUpperArm", "LeftUpperLeg", "RightUpperLeg"}; local boneIndex = 1
 boneCycle.MouseButton1Click:Connect(function() boneIndex = boneIndex % #boneOptions + 1; state.bone = boneOptions[boneIndex]; boneCycle.Text = "TARGET BONE: " .. string.upper(state.bone); playClickSound() end)
 
--- Silent AIM controls. These settings are UI/config only until connected to
--- the game's own weapon firing code and server-side hit validation.
-addMasterSwitch(silentPage, "Silent AIM", state.silentAimEnabled, function(v)
-    state.silentAimEnabled = v
-end)
-addSectionHeader(silentPage, "Targeting")
-local silentGrid = createTwoColumnGrid(silentPage)
-addCapsuleToggle(silentGrid, "Team Check", state.silentTeamCheck, function(v)
-    state.silentTeamCheck = v
-end, false)
-addCapsuleToggle(silentGrid, "Visible Check", state.silentVisibleCheck, function(v)
-    state.silentVisibleCheck = v
-end, false)
-addSectionHeader(silentPage, "Silent AIM Parameters")
-local silentSliders = createTwoColumnGrid(silentPage)
-addSlider(silentSliders, "FOV Radius", 10, 500, state.silentFov, "px", function(v)
-    state.silentFov = math.floor(v + 0.5)
-end)
-addSlider(silentSliders, "Hit Chance", 0, 100, state.silentHitChance, "%", function(v)
-    state.silentHitChance = math.floor(v + 0.5)
-end)
-addSlider(silentSliders, "Prediction", 0, 2, state.silentPrediction, "s", function(v)
-    state.silentPrediction = v
-end)
-local silentPartIndex = 1
-local silentPartOptions = {"Head", "HumanoidRootPart", "UpperTorso", "LowerTorso"}
-local silentPartButton = Instance.new("TextButton")
-silentPartButton.LayoutOrder = nextOrder()
-silentPartButton.Size = UDim2.new(1, 0, 0, 36)
-silentPartButton.BackgroundColor3 = THEME.CardBg
-silentPartButton.TextColor3 = THEME.Text
-silentPartButton.Font = Enum.Font.GothamBold
-silentPartButton.TextSize = 12
-silentPartButton.Text = "TARGET PART: " .. string.upper(state.silentTargetPart)
-silentPartButton.AutoButtonColor = false
-silentPartButton.Parent = silentPage
-Instance.new("UICorner", silentPartButton).CornerRadius = UDim.new(0, 10)
-silentPartButton.MouseButton1Click:Connect(function()
-    silentPartIndex = silentPartIndex % #silentPartOptions + 1
-    state.silentTargetPart = silentPartOptions[silentPartIndex]
-    silentPartButton.Text = "TARGET PART: " .. string.upper(state.silentTargetPart)
-    playClickSound()
-end)
-addSectionHeader(silentPage, "Weapon integration required: connect these settings to your game's firing LocalScript and server validation.")
 addSectionHeader(triggerPage, "Auto-Trigger пока не реализован")
 addSectionHeader(damagePage, "Damage UI пока не реализован")
 
@@ -837,6 +790,180 @@ addCapsuleToggle(hitGrid, "Hit Particles", state.hitParticlesEnabled, function(v
 addSlider(visualsPage, "Hitmarker Size", 4, 40, state.hitMarkerSize, "px", function(v) state.hitMarkerSize = math.clamp(v, 4, 40) end)
 addSlider(visualsPage, "Hit Marker Duration", 0.2, 1.5, state.hitMarkerDuration, "s", function(v) state.hitMarkerDuration = v end)
 addRGBControls(visualsPage, "Hit Marker Color", state.hitColor, function(c) state.hitColor = c end)
+
+addSectionHeader(visualsPage, "Sound Settings")
+local HIT_SOUND_OPTIONS = {
+    { name = "Hit Sound 1", id = "130243157994114" },
+    { name = "Hit Sound 2", id = "121566025787365" },
+    { name = "Sonic Ring", id = "92724290372559" },
+    { name = "Futuristic Hit", id = "7147454322" },
+    { name = "Clean Bell", id = "140323850218372" },
+}
+local KILL_SOUND_OPTIONS = {
+    { name = "Ultrakill", id = "937885646" },
+    { name = "Killpop", id = "124823874897118" },
+    { name = "Arthur Morgan Honor Loss", id = "137176923000279" },
+    { name = "TSB Kill Sound", id = "139056779819258" },
+    { name = "Kill Sound 2", id = "121852269393566" },
+    { name = "Kill Sound", id = "122153687786981" },
+}
+local DEATH_SOUND_ID = "122153687786981"
+local activeShinePreview
+local function playSelectedShineSound(soundId, volume)
+    local id = tostring(soundId or ""):gsub("rbxassetid://", ""):gsub("%s", "")
+    if not id:match("^%d+$") then return false end
+
+    -- Stop the previous preview so selected sounds never overlap.
+    if activeShinePreview then
+        pcall(function() activeShinePreview:Stop(); activeShinePreview:Destroy() end)
+        activeShinePreview = nil
+    end
+
+    local sound = Instance.new("Sound")
+    sound.Name = "ShineSoundPreview"
+    sound.SoundId = "rbxassetid://" .. id
+    sound.Volume = volume or 1
+    sound.PlaybackSpeed = 1
+    sound.Looped = false
+    sound.Parent = SoundService
+    activeShinePreview = sound
+
+    local endedConn
+    endedConn = sound.Ended:Connect(function()
+        if endedConn then endedConn:Disconnect() end
+        if activeShinePreview == sound then activeShinePreview = nil end
+        if sound.Parent then sound:Destroy() end
+    end)
+
+    -- Do not destroy previews after an arbitrary 5 seconds: some assets are longer.
+    task.spawn(function()
+        local deadline = os.clock() + 10
+        while sound.Parent and not sound.IsLoaded and os.clock() < deadline do
+            task.wait(0.1)
+        end
+        if not sound.Parent or not sound.IsLoaded then
+            if activeShinePreview == sound then activeShinePreview = nil end
+            pcall(function() sound:Destroy() end)
+            return
+        end
+        pcall(function() SoundService:PlayLocalSound(sound) end)
+        -- Failsafe cleanup for blocked/invalid assets that never fire Ended.
+        task.delay(45, function()
+            if sound and sound.Parent then
+                if activeShinePreview == sound then activeShinePreview = nil end
+                pcall(function() sound:Stop(); sound:Destroy() end)
+            end
+        end)
+    end)
+    return true
+end
+local soundToggleGrid = createTwoColumnGrid(visualsPage)
+addCapsuleToggle(soundToggleGrid, "Hit Sound", state.hitSoundEnabled, function(v) state.hitSoundEnabled = v end)
+addCapsuleToggle(soundToggleGrid, "Kill Sound", state.killSoundEnabled, function(v) state.killSoundEnabled = v end)
+local hitSoundChoiceButton = Instance.new("TextButton")
+hitSoundChoiceButton.LayoutOrder = nextOrder()
+hitSoundChoiceButton.Size = UDim2.new(1, 0, 0, 38)
+hitSoundChoiceButton.BackgroundColor3 = THEME.CardBg
+hitSoundChoiceButton.TextColor3 = THEME.Text
+hitSoundChoiceButton.Font = Enum.Font.GothamBold
+hitSoundChoiceButton.TextSize = 12
+hitSoundChoiceButton.AutoButtonColor = false
+hitSoundChoiceButton.Text = "HIT SOUND: " .. HIT_SOUND_OPTIONS[state.hitSoundChoice].name
+hitSoundChoiceButton.Parent = visualsPage
+Instance.new("UICorner", hitSoundChoiceButton).CornerRadius = UDim.new(0, 10)
+local hitSoundChoiceStroke = Instance.new("UIStroke", hitSoundChoiceButton)
+hitSoundChoiceStroke.Color = THEME.NeonBlue
+hitSoundChoiceStroke.Thickness = 1
+hitSoundChoiceButton.MouseButton1Click:Connect(function()
+    state.hitSoundChoice = (math.floor(tonumber(state.hitSoundChoice) or 1) % #HIT_SOUND_OPTIONS) + 1
+    local selected = HIT_SOUND_OPTIONS[state.hitSoundChoice]
+    hitSoundChoiceButton.Text = "HIT SOUND: " .. selected.name
+    -- Preview the newly selected hit sound immediately so the selection is verifiable.
+    playSelectedShineSound(selected.id, 1.5)
+end)
+local killSoundChoiceButton = Instance.new("TextButton")
+killSoundChoiceButton.LayoutOrder = nextOrder()
+killSoundChoiceButton.Size = UDim2.new(1, 0, 0, 38)
+killSoundChoiceButton.BackgroundColor3 = THEME.CardBg
+killSoundChoiceButton.TextColor3 = THEME.Text
+killSoundChoiceButton.Font = Enum.Font.GothamBold
+killSoundChoiceButton.TextSize = 12
+killSoundChoiceButton.AutoButtonColor = false
+killSoundChoiceButton.Text = "KILL SOUND: " .. KILL_SOUND_OPTIONS[state.killSoundChoice].name
+killSoundChoiceButton.Parent = visualsPage
+Instance.new("UICorner", killSoundChoiceButton).CornerRadius = UDim.new(0, 10)
+local killSoundChoiceStroke = Instance.new("UIStroke", killSoundChoiceButton)
+killSoundChoiceStroke.Color = THEME.NeonBlue
+killSoundChoiceStroke.Thickness = 1
+killSoundChoiceButton.MouseButton1Click:Connect(function()
+    state.killSoundChoice = (math.floor(tonumber(state.killSoundChoice) or 1) % #KILL_SOUND_OPTIONS) + 1
+    local selected = KILL_SOUND_OPTIONS[state.killSoundChoice]
+    killSoundChoiceButton.Text = "KILL SOUND: " .. selected.name
+    playSelectedShineSound(selected.id, 1.2)
+end)
+local deathSoundButton = Instance.new("TextButton")
+deathSoundButton.LayoutOrder = nextOrder()
+deathSoundButton.Size = UDim2.new(1, 0, 0, 38)
+deathSoundButton.BackgroundColor3 = THEME.CardBg
+deathSoundButton.TextColor3 = THEME.Text
+deathSoundButton.Font = Enum.Font.GothamBold
+deathSoundButton.TextSize = 12
+deathSoundButton.AutoButtonColor = false
+deathSoundButton.Text = "PREVIEW KILL SOUND"
+deathSoundButton.Parent = visualsPage
+Instance.new("UICorner", deathSoundButton).CornerRadius = UDim.new(0, 10)
+local deathSoundStroke = Instance.new("UIStroke", deathSoundButton)
+deathSoundStroke.Color = THEME.NeonBlue
+deathSoundStroke.Thickness = 1
+deathSoundButton.MouseButton1Click:Connect(function()
+    local id = tostring(state.deathSoundId or DEATH_SOUND_ID):gsub("rbxassetid://", ""):gsub("%s", "")
+    if id:match("^%d+$") then playSelectedShineSound(id, 1.2) end
+end)
+local deathSoundInput = Instance.new("TextBox")
+deathSoundInput.LayoutOrder = nextOrder()
+deathSoundInput.Size = UDim2.new(1, 0, 0, 36)
+deathSoundInput.BackgroundColor3 = THEME.CardBg
+deathSoundInput.TextColor3 = THEME.Text
+deathSoundInput.PlaceholderColor3 = THEME.MutedText
+deathSoundInput.Font = Enum.Font.Gotham
+deathSoundInput.TextSize = 12
+deathSoundInput.ClearTextOnFocus = false
+deathSoundInput.Text = tostring(state.deathSoundId or DEATH_SOUND_ID)
+deathSoundInput.PlaceholderText = "Kill Sound ID"
+deathSoundInput.Parent = visualsPage
+Instance.new("UICorner", deathSoundInput).CornerRadius = UDim.new(0, 9)
+local deathInputStroke = Instance.new("UIStroke", deathSoundInput)
+deathInputStroke.Color = THEME.NeonBlue
+deathInputStroke.Thickness = 1
+deathSoundInput.FocusLost:Connect(function(enterPressed)
+    local id = tostring(deathSoundInput.Text):gsub("rbxassetid://", ""):gsub("%s", "")
+    if id:match("^%d+$") then
+        state.deathSoundId = id
+        deathSoundInput.Text = id
+    else
+        deathSoundInput.Text = tostring(state.deathSoundId or DEATH_SOUND_ID)
+    end
+end)
+local meowButton = Instance.new("TextButton")
+meowButton.LayoutOrder = nextOrder()
+meowButton.Size = UDim2.new(1, 0, 0, 40)
+meowButton.BackgroundColor3 = THEME.CardBg
+meowButton.TextColor3 = THEME.Text
+meowButton.Font = Enum.Font.GothamBold
+meowButton.TextSize = 13
+meowButton.Text = "Meow🐾"
+meowButton.AutoButtonColor = false
+meowButton.Parent = visualsPage
+Instance.new("UICorner", meowButton).CornerRadius = UDim.new(0, 10)
+local meowStroke = Instance.new("UIStroke", meowButton)
+meowStroke.Color = THEME.NeonBlue
+meowStroke.Thickness = 1
+meowButton.MouseButton1Click:Connect(function()
+    playSelectedShineSound("134699420140804", 1)
+    playClickSound()
+end)
+
+
 
 local playerPage = createScrollPage(false)
 addSectionHeader(playerPage, "Movement & Character")
@@ -914,178 +1041,6 @@ local stretchGrid = createTwoColumnGrid(fpsPage)
 addCapsuleToggle(stretchGrid, "Stretch Screen", state.stretchEnabled, function(v) state.stretchEnabled = v end, true)
 local stretchSliders = createTwoColumnGrid(fpsPage)
 addSlider(stretchSliders, "Stretch Amount", 0.3, 1.0, state.stretchY, "", function(v) state.stretchY = v end)
-addSectionHeader(fpsPage, "Sound Settings")
-local HIT_SOUND_OPTIONS = {
-    { name = "Hit Sound 1", id = "130243157994114" },
-    { name = "Hit Sound 2", id = "121566025787365" },
-    { name = "Sonic Ring", id = "92724290372559" },
-    { name = "Futuristic Hit", id = "7147454322" },
-    { name = "Clean Bell", id = "140323850218372" },
-}
-local KILL_SOUND_OPTIONS = {
-    { name = "Ultrakill", id = "937885646" },
-    { name = "Killpop", id = "124823874897118" },
-    { name = "Arthur Morgan Honor Loss", id = "137176923000279" },
-    { name = "TSB Kill Sound", id = "139056779819258" },
-    { name = "Kill Sound 2", id = "121852269393566" },
-    { name = "Kill Sound", id = "122153687786981" },
-}
-local DEATH_SOUND_ID = "122153687786981"
-local activeShinePreview
-local function playSelectedShineSound(soundId, volume)
-    local id = tostring(soundId or ""):gsub("rbxassetid://", ""):gsub("%s", "")
-    if not id:match("^%d+$") then return false end
-
-    -- Stop the previous preview so selected sounds never overlap.
-    if activeShinePreview then
-        pcall(function() activeShinePreview:Stop(); activeShinePreview:Destroy() end)
-        activeShinePreview = nil
-    end
-
-    local sound = Instance.new("Sound")
-    sound.Name = "ShineSoundPreview"
-    sound.SoundId = "rbxassetid://" .. id
-    sound.Volume = volume or 1
-    sound.PlaybackSpeed = 1
-    sound.Looped = false
-    sound.Parent = SoundService
-    activeShinePreview = sound
-
-    local endedConn
-    endedConn = sound.Ended:Connect(function()
-        if endedConn then endedConn:Disconnect() end
-        if activeShinePreview == sound then activeShinePreview = nil end
-        if sound.Parent then sound:Destroy() end
-    end)
-
-    -- Do not destroy previews after an arbitrary 5 seconds: some assets are longer.
-    task.spawn(function()
-        local deadline = os.clock() + 10
-        while sound.Parent and not sound.IsLoaded and os.clock() < deadline do
-            task.wait(0.1)
-        end
-        if not sound.Parent or not sound.IsLoaded then
-            if activeShinePreview == sound then activeShinePreview = nil end
-            pcall(function() sound:Destroy() end)
-            return
-        end
-        pcall(function() SoundService:PlayLocalSound(sound) end)
-        -- Failsafe cleanup for blocked/invalid assets that never fire Ended.
-        task.delay(45, function()
-            if sound and sound.Parent then
-                if activeShinePreview == sound then activeShinePreview = nil end
-                pcall(function() sound:Stop(); sound:Destroy() end)
-            end
-        end)
-    end)
-    return true
-end
-local soundToggleGrid = createTwoColumnGrid(fpsPage)
-addCapsuleToggle(soundToggleGrid, "Hit Sound", state.hitSoundEnabled, function(v) state.hitSoundEnabled = v end)
-addCapsuleToggle(soundToggleGrid, "Kill Sound", state.killSoundEnabled, function(v) state.killSoundEnabled = v end)
-local hitSoundChoiceButton = Instance.new("TextButton")
-hitSoundChoiceButton.LayoutOrder = nextOrder()
-hitSoundChoiceButton.Size = UDim2.new(1, 0, 0, 38)
-hitSoundChoiceButton.BackgroundColor3 = THEME.CardBg
-hitSoundChoiceButton.TextColor3 = THEME.Text
-hitSoundChoiceButton.Font = Enum.Font.GothamBold
-hitSoundChoiceButton.TextSize = 12
-hitSoundChoiceButton.AutoButtonColor = false
-hitSoundChoiceButton.Text = "HIT SOUND: " .. HIT_SOUND_OPTIONS[state.hitSoundChoice].name
-hitSoundChoiceButton.Parent = fpsPage
-Instance.new("UICorner", hitSoundChoiceButton).CornerRadius = UDim.new(0, 10)
-local hitSoundChoiceStroke = Instance.new("UIStroke", hitSoundChoiceButton)
-hitSoundChoiceStroke.Color = THEME.NeonBlue
-hitSoundChoiceStroke.Thickness = 1
-hitSoundChoiceButton.MouseButton1Click:Connect(function()
-    state.hitSoundChoice = (math.floor(tonumber(state.hitSoundChoice) or 1) % #HIT_SOUND_OPTIONS) + 1
-    local selected = HIT_SOUND_OPTIONS[state.hitSoundChoice]
-    hitSoundChoiceButton.Text = "HIT SOUND: " .. selected.name
-    -- Preview the newly selected hit sound immediately so the selection is verifiable.
-    playSelectedShineSound(selected.id, 1.5)
-end)
-local killSoundChoiceButton = Instance.new("TextButton")
-killSoundChoiceButton.LayoutOrder = nextOrder()
-killSoundChoiceButton.Size = UDim2.new(1, 0, 0, 38)
-killSoundChoiceButton.BackgroundColor3 = THEME.CardBg
-killSoundChoiceButton.TextColor3 = THEME.Text
-killSoundChoiceButton.Font = Enum.Font.GothamBold
-killSoundChoiceButton.TextSize = 12
-killSoundChoiceButton.AutoButtonColor = false
-killSoundChoiceButton.Text = "KILL SOUND: " .. KILL_SOUND_OPTIONS[state.killSoundChoice].name
-killSoundChoiceButton.Parent = fpsPage
-Instance.new("UICorner", killSoundChoiceButton).CornerRadius = UDim.new(0, 10)
-local killSoundChoiceStroke = Instance.new("UIStroke", killSoundChoiceButton)
-killSoundChoiceStroke.Color = THEME.NeonBlue
-killSoundChoiceStroke.Thickness = 1
-killSoundChoiceButton.MouseButton1Click:Connect(function()
-    state.killSoundChoice = (math.floor(tonumber(state.killSoundChoice) or 1) % #KILL_SOUND_OPTIONS) + 1
-    local selected = KILL_SOUND_OPTIONS[state.killSoundChoice]
-    killSoundChoiceButton.Text = "KILL SOUND: " .. selected.name
-    playSelectedShineSound(selected.id, 1.2)
-end)
-local deathSoundButton = Instance.new("TextButton")
-deathSoundButton.LayoutOrder = nextOrder()
-deathSoundButton.Size = UDim2.new(1, 0, 0, 38)
-deathSoundButton.BackgroundColor3 = THEME.CardBg
-deathSoundButton.TextColor3 = THEME.Text
-deathSoundButton.Font = Enum.Font.GothamBold
-deathSoundButton.TextSize = 12
-deathSoundButton.AutoButtonColor = false
-deathSoundButton.Text = "PREVIEW KILL SOUND"
-deathSoundButton.Parent = fpsPage
-Instance.new("UICorner", deathSoundButton).CornerRadius = UDim.new(0, 10)
-local deathSoundStroke = Instance.new("UIStroke", deathSoundButton)
-deathSoundStroke.Color = THEME.NeonBlue
-deathSoundStroke.Thickness = 1
-deathSoundButton.MouseButton1Click:Connect(function()
-    local id = tostring(state.deathSoundId or DEATH_SOUND_ID):gsub("rbxassetid://", ""):gsub("%s", "")
-    if id:match("^%d+$") then playSelectedShineSound(id, 1.2) end
-end)
-local deathSoundInput = Instance.new("TextBox")
-deathSoundInput.LayoutOrder = nextOrder()
-deathSoundInput.Size = UDim2.new(1, 0, 0, 36)
-deathSoundInput.BackgroundColor3 = THEME.CardBg
-deathSoundInput.TextColor3 = THEME.Text
-deathSoundInput.PlaceholderColor3 = THEME.MutedText
-deathSoundInput.Font = Enum.Font.Gotham
-deathSoundInput.TextSize = 12
-deathSoundInput.ClearTextOnFocus = false
-deathSoundInput.Text = tostring(state.deathSoundId or DEATH_SOUND_ID)
-deathSoundInput.PlaceholderText = "Kill Sound ID"
-deathSoundInput.Parent = fpsPage
-Instance.new("UICorner", deathSoundInput).CornerRadius = UDim.new(0, 9)
-local deathInputStroke = Instance.new("UIStroke", deathSoundInput)
-deathInputStroke.Color = THEME.NeonBlue
-deathInputStroke.Thickness = 1
-deathSoundInput.FocusLost:Connect(function(enterPressed)
-    local id = tostring(deathSoundInput.Text):gsub("rbxassetid://", ""):gsub("%s", "")
-    if id:match("^%d+$") then
-        state.deathSoundId = id
-        deathSoundInput.Text = id
-    else
-        deathSoundInput.Text = tostring(state.deathSoundId or DEATH_SOUND_ID)
-    end
-end)
-local meowButton = Instance.new("TextButton")
-meowButton.LayoutOrder = nextOrder()
-meowButton.Size = UDim2.new(1, 0, 0, 40)
-meowButton.BackgroundColor3 = THEME.CardBg
-meowButton.TextColor3 = THEME.Text
-meowButton.Font = Enum.Font.GothamBold
-meowButton.TextSize = 13
-meowButton.Text = "Meow🐾"
-meowButton.AutoButtonColor = false
-meowButton.Parent = fpsPage
-Instance.new("UICorner", meowButton).CornerRadius = UDim.new(0, 10)
-local meowStroke = Instance.new("UIStroke", meowButton)
-meowStroke.Color = THEME.NeonBlue
-meowStroke.Thickness = 1
-meowButton.MouseButton1Click:Connect(function()
-    playSelectedShineSound("134699420140804", 1)
-    playClickSound()
-end)
-
 addSectionHeader(fpsPage, "Skybox Themes")
 local themeGrid = createTwoColumnGrid(fpsPage)
 
