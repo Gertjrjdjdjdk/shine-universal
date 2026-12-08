@@ -1269,6 +1269,7 @@ local autoLoadToggle = addCapsuleToggle(settingsPage, "Auto Load Default Config"
     end
     if enabled and loadConfig then
         local ok, message = loadConfig("default")
+        state.autoLoadConfig = true
         configStatus.Text = message
     end
 end, false)
@@ -1578,8 +1579,8 @@ end
 local function espEnsure(plr)
     if ESPDrawings[plr] then return end
     local d={}
-    d.Box2D=espNew("Square",{Visible=false,Thickness=1,Color=state.espBox2Color,Filled=false,Transparency=1})
     d.Box2DFill=espNew("Square",{Visible=false,Thickness=0,Color=state.espBox2Color,Filled=true,Transparency=0.82})
+    d.Box2D=espNew("Square",{Visible=false,Thickness=1,Color=state.espBox2Color,Filled=false,Transparency=1})
     d.HealthText=espNew("Text",{Visible=false,Size=12,Color=state.espHpColor,Center=false,Outline=true,Font=2})
     d.Armor=espNew("Square",{Visible=false,Filled=true,Color=state.espArmorColor,Transparency=1})
     d.ArmorOutline=espNew("Square",{Visible=false,Filled=false,Color=Color3.new(0,0,0),Thickness=1})
@@ -1657,7 +1658,8 @@ local function espRenderPlayer(plr,d,localRoot,viewport,cam)
     else d.Name.Visible=false end
     if state.espDistance and ok2d then
         d.Distance.Text=math.floor(distance).."m"
-        d.Distance.Position=Vector2.new(minX+w/2,minY+h+(state.espHealth and 11 or 4))
+        local extraOffset = (state.espHealth and 14 or 0) + (state.espArmor and 8 or 0)
+        d.Distance.Position=Vector2.new(minX+w/2,minY+h+extraOffset+4)
         d.Distance.Color=espPickColor(state.espColor); d.Distance.Visible=true
     else d.Distance.Visible=false end
 
@@ -1701,6 +1703,9 @@ local function espRenderPlayer(plr,d,localRoot,viewport,cam)
 
     if state.espRoleEnabled and ok2d then
         local role, roleColor = "INNOCENT", state.espRoleInnocentColor
+        local roleHint = tostring(plr:GetAttribute("Role") or (char:GetAttribute("Role")) or (plr.Team and plr.Team.Name) or ""):lower()
+        if roleHint:find("murder") then role="MURDERER"; roleColor=state.espRoleMurdererColor
+        elseif roleHint:find("sheriff") then role="SHERIFF"; roleColor=state.espRoleSheriffColor end
         local function inspectTools(container)
             if not container then return false end
             for _, tool in ipairs(container:GetChildren()) do
@@ -1715,7 +1720,7 @@ local function espRenderPlayer(plr,d,localRoot,viewport,cam)
             end
             return false
         end
-        if not inspectTools(plr.Character) then inspectTools(plr:FindFirstChildOfClass("Backpack")) end
+        if role == "INNOCENT" and not inspectTools(plr.Character) then inspectTools(plr:FindFirstChildOfClass("Backpack")) end
         d.Role.Text=role; d.Role.Position=Vector2.new(minX+w/2,minY-31)
         d.Role.Color=roleColor; d.Role.Visible=true
     else d.Role.Visible=false end
