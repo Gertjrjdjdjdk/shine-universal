@@ -1338,7 +1338,7 @@ for i, itemData in ipairs(sideItemsData) do
             local st = child:FindFirstChildOfClass("UIStroke"); if st then TweenService:Create(st, TWEEN_FAST, { Color = THEME.Text }):Play() end
         end
         hideAllPages()
-        sectionHeaderBar.Visible = true; topTabsBar.Visible = false; shTitle.Text = itemData.title; if itemData.title == "Visuals  //  Настройки отображения" then visualsPage.Visible = true elseif itemData.title == "Player  //  Параметры персонажа" then playerPage.Visible = true elseif itemData.title == "Vehicle  //  Транспорт" then vehiclePage.Visible = true elseif itemData.title == "Players  //  Список игроков сервера" then playersListPage.Visible = true elseif itemData.title == "FPS Boost  //  Оптимизация и скайбоксы" then fpsPage.Visible = true elseif itemData.title == "Console  //  Системный журнал" then communityPage.Visible = true elseif itemData.title == "Menu Settings  //  Настройки интерфейса" then settingsPage.Visible = true end end
+        sectionHeaderBar.Visible = true; topTabsBar.Visible = false; shTitle.Text = itemData.title; if itemData.title == "Visuals  //  Настройки отображения" then visualsPage.Visible = true elseif itemData.title == "Player  //  Параметры персонажа" then playerPage.Visible = true elseif itemData.title == "Vehicle  //  Транспорт" then vehiclePage.Visible = true elseif itemData.title == "Players  //  Список игроков сервера" then playersListPage.Visible = true elseif itemData.title == "FPS Boost  //  Оптимизация и скайбоксы" then fpsPage.Visible = true elseif itemData.title == "Console  //  Системный журнал" then communityPage.Visible = true elseif itemData.title == "Menu Settings  //  Настройки интерфейса" then settingsPage.Visible = true end
     end)
 end
 
