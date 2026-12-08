@@ -35,6 +35,7 @@ local state = {
     espEnabled = true, espChams = true, espSkeleton = true, espNames = true, espBox = true, espBox2 = true,
     espHealth = true, espDistance = true, espArmor = true, espTracers = false, espTracerColor = Color3.fromRGB(255,255,255),
     espRainbow = false, espGlowRainbow = false, espBoxFill = false, espHealthText = true, espRoleEnabled = false,
+    espRoleMurdererColor = Color3.fromRGB(255,55,65), espRoleSheriffColor = Color3.fromRGB(70,220,255), espRoleInnocentColor = Color3.fromRGB(245,245,245),
     hitEnabled = true, hitMarkerEnabled = true, hitSoundEnabled = false, killSoundEnabled = true, hitSoundChoice = 1, killSoundChoice = 1, hitEffectEnabled = true,
     hitParticlesEnabled = true, sonicRingEnabled = false, hitMarkerSize = 10, hitMarkerDuration = 0.5,
     hitColor = Color3.fromRGB(255,255,255),
@@ -51,6 +52,7 @@ local state = {
         Flight = Enum.KeyCode.None, ClickTeleport = Enum.KeyCode.None, LocalInvisibility = Enum.KeyCode.None,
         ESPBox3D = Enum.KeyCode.None, ESPBox2D = Enum.KeyCode.None, ESPHealth = Enum.KeyCode.None,
         ESPTracers = Enum.KeyCode.None, ESPSkeleton = Enum.KeyCode.None, ESPRole = Enum.KeyCode.None,
+        NoFall = Enum.KeyCode.None, Freecam = Enum.KeyCode.None,
     },
     waitingPlayerBind = nil,
     vehFly = false, vehWheelSize = false, fpsBoost = false, invisEnabled = false, clickTpEnabled = false, freecamEnabled = false,
@@ -720,6 +722,9 @@ addRGBControls(visualsPage, "ESP / Name / Chams Color", state.espColor, function
 addRGBControls(visualsPage, "2D Box Color", state.espBox2Color, function(c) state.espBox2Color = c; if refreshAllESP then refreshAllESP() end end)
 addRGBControls(visualsPage, "3D Box Color", state.espBoxColor, function(c) state.espBoxColor = c; if refreshAllESP then refreshAllESP() end end)
 addRGBControls(visualsPage, "Skeleton Color", state.espSkeletonColor, function(c) state.espSkeletonColor = c end)
+addRGBControls(visualsPage, "Murderer Role Color", state.espRoleMurdererColor, function(c) state.espRoleMurdererColor = c end)
+addRGBControls(visualsPage, "Sheriff Role Color", state.espRoleSheriffColor, function(c) state.espRoleSheriffColor = c end)
+addRGBControls(visualsPage, "Innocent Role Color", state.espRoleInnocentColor, function(c) state.espRoleInnocentColor = c end)
 
 -- Contrast effect with cleanup on unload.
 local shineContrastEffect = Instance.new("ColorCorrectionEffect")
@@ -933,8 +938,8 @@ playerToggleSetters.Noclip, playerBindButtons.Noclip = addCapsuleToggle(plrGrid,
 playerToggleSetters.Flight, playerBindButtons.Flight = addCapsuleToggle(plrGrid, "Flight", state.flyEnabled, function(v) state.flyEnabled = v; if _G.ToggleFly then _G.ToggleFly(v) end end, true, "Flight")
 playerToggleSetters.ClickTeleport, playerBindButtons.ClickTeleport = addCapsuleToggle(plrGrid, "Click Teleport", state.clickTpEnabled, function(v) state.clickTpEnabled = v end, true, "ClickTeleport")
 playerToggleSetters.LocalInvisibility, playerBindButtons.LocalInvisibility = addCapsuleToggle(plrGrid, "Local Invisibility", state.invisEnabled, function(v) state.invisEnabled = v; local ch = localPlayer.Character; if ch then for _, obj in ipairs(ch:GetDescendants()) do if obj:IsA("BasePart") and obj.Name ~= "HumanoidRootPart" then obj.LocalTransparencyModifier = v and 1 or 0 end end end end, true, "LocalInvisibility")
-local noFallToggle = addCapsuleToggle(plrGrid, "No Fall Damage", state.noFallEnabled, function(v) state.noFallEnabled = v end, true)
-local freecamToggleSetter = addCapsuleToggle(plrGrid, "Freecam (RMB to Look)", state.freecamEnabled, function(v) state.freecamEnabled = v; if setFreecam then setFreecam(v) end end, true)
+playerToggleSetters.NoFall, playerBindButtons.NoFall = addCapsuleToggle(plrGrid, "No Fall Damage", state.noFallEnabled, function(v) state.noFallEnabled = v end, true, "NoFall")
+playerToggleSetters.Freecam, playerBindButtons.Freecam = addCapsuleToggle(plrGrid, "Freecam (RMB to Look)", state.freecamEnabled, function(v) state.freecamEnabled = v; if setFreecam then setFreecam(v) end end, true, "Freecam")
 local plrSliders = createTwoColumnGrid(playerPage)
 addSlider(plrSliders, "WalkSpeed", 16, 250, state.speedValue, "", function(v) state.speedValue = v; if state.speedEnabled and localPlayer.Character then localPlayer.Character.Humanoid.WalkSpeed = v end end)
 addSlider(plrSliders, "JumpPower", 50, 300, state.jumpValue, "", function(v) state.jumpValue = v; if state.jumpEnabled and localPlayer.Character then localPlayer.Character.Humanoid.UseJumpPower = true; localPlayer.Character.Humanoid.JumpPower = v end end)
@@ -1252,6 +1257,10 @@ makeConfigAction("REFRESH CONFIG LIST", function()
 end)
 local autoLoadToggle = addCapsuleToggle(settingsPage, "Auto Load Default Config", false, function(enabled)
     state.autoLoadConfig = enabled
+    if ensureConfigFolder() then
+        if enabled and type(writefile) == "function" then pcall(writefile,"shine/autoload.txt","1")
+        elseif type(delfile) == "function" and type(isfile) == "function" and isfile("shine/autoload.txt") then pcall(delfile,"shine/autoload.txt") end
+    end
     if enabled and loadConfig then
         local ok, message = loadConfig("default")
         configStatus.Text = message
@@ -1568,6 +1577,8 @@ local function espEnsure(plr)
     d.Box2D=espNew("Square",{Visible=false,Thickness=1,Color=state.espBox2Color,Filled=false,Transparency=1})
     d.Box2DFill=espNew("Square",{Visible=false,Thickness=0,Color=state.espBox2Color,Filled=true,Transparency=0.82})
     d.HealthText=espNew("Text",{Visible=false,Size=12,Color=state.espHpColor,Center=false,Outline=true,Font=2})
+    d.Armor=espNew("Square",{Visible=false,Filled=true,Color=state.espArmorColor,Transparency=1})
+    d.ArmorOutline=espNew("Square",{Visible=false,Filled=false,Color=Color3.new(0,0,0),Thickness=1})
     d.Role=espNew("Text",{Visible=false,Size=12,Color=Color3.new(1,1,1),Center=true,Outline=true,Font=2})
     d.Box3D={}
     for i=1,#ESP_EDGES do d.Box3D[i]=espNew("Line",{Visible=false,Thickness=1,Color=state.espBoxColor,Transparency=1}) end
@@ -1669,17 +1680,32 @@ local function espRenderPlayer(plr,d,localRoot,viewport,cam)
         d.HealthText.Visible=state.espHealthText
     else d.Health.Visible=false; d.HealthOutline.Visible=false; d.HealthText.Visible=false end
 
+    local armorValue = char:GetAttribute("Armor") or char:GetAttribute("armor")
+    local armorMax = char:GetAttribute("MaxArmor") or 100
+    local statsFolder = plr:FindFirstChild("leaderstats")
+    local armorStat = statsFolder and (statsFolder:FindFirstChild("Armor") or statsFolder:FindFirstChild("Vest"))
+    if armorValue == nil and armorStat and (armorStat:IsA("NumberValue") or armorStat:IsA("IntValue")) then armorValue = armorStat.Value end
+    armorValue = tonumber(armorValue)
+    if state.espArmor and ok2d and armorValue and armorValue > 0 then
+        local ratio = math.clamp(armorValue / math.max(1,tonumber(armorMax) or 100),0,1)
+        d.Armor.Size=Vector2.new(math.max(0,w*ratio),3)
+        d.Armor.Position=Vector2.new(minX,minY+h+8)
+        d.Armor.Color=espPickColor(state.espArmorColor); d.Armor.Visible=true
+        d.ArmorOutline.Size=Vector2.new(w,3)
+        d.ArmorOutline.Position=Vector2.new(minX,minY+h+8); d.ArmorOutline.Visible=true
+    else d.Armor.Visible=false; d.ArmorOutline.Visible=false end
+
     if state.espRoleEnabled and ok2d then
-        local role, roleColor = "INNOCENT", Color3.fromRGB(245,245,245)
+        local role, roleColor = "INNOCENT", state.espRoleInnocentColor
         local function inspectTools(container)
             if not container then return false end
             for _, tool in ipairs(container:GetChildren()) do
                 if tool:IsA("Tool") then
                     local n=tool.Name:lower()
                     if n:find("knife") or n:find("murder") then
-                        role="MURDERER"; roleColor=Color3.fromRGB(255,55,65); return true
+                        role="MURDERER"; roleColor=state.espRoleMurdererColor; return true
                     elseif n:find("gun") or n:find("sheriff") or n:find("revolver") then
-                        role="SHERIFF"; roleColor=Color3.fromRGB(70,220,255)
+                        role="SHERIFF"; roleColor=state.espRoleSheriffColor
                     end
                 end
             end
@@ -2010,7 +2036,7 @@ addConn(RunService.Heartbeat:Connect(function(dt)
 end))
 
 local radarFrame = Instance.new("Frame")
-radarFrame.Name = "ShineRadar"; radarFrame.Size = UDim2.fromOffset(170,170)
+radarFrame.Name = "ShineRadar"; radarFrame.Active = true; radarFrame.Size = UDim2.fromOffset(170,170)
 radarFrame.Position = UDim2.new(0,18,0.5,-85); radarFrame.BackgroundColor3 = THEME.PanelBg
 radarFrame.BackgroundTransparency = 0.12; radarFrame.Visible = false; radarFrame.Parent = ScreenGui
 Instance.new("UICorner", radarFrame).CornerRadius = UDim.new(1,0)
@@ -2032,6 +2058,8 @@ end))
 addConn(UserInputService.InputEnded:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 then radarDrag=false end
 end))
+local radarCrossX = Instance.new("Frame"); radarCrossX.Size = UDim2.new(1,-18,0,1); radarCrossX.Position = UDim2.fromScale(0.5,0.5); radarCrossX.AnchorPoint = Vector2.new(0.5,0.5); radarCrossX.BackgroundColor3 = THEME.StrokeDark; radarCrossX.BorderSizePixel = 0; radarCrossX.Parent = radarFrame
+local radarCrossY = Instance.new("Frame"); radarCrossY.Size = UDim2.new(0,1,1,-18); radarCrossY.Position = UDim2.fromScale(0.5,0.5); radarCrossY.AnchorPoint = Vector2.new(0.5,0.5); radarCrossY.BackgroundColor3 = THEME.StrokeDark; radarCrossY.BorderSizePixel = 0; radarCrossY.Parent = radarFrame
 local radarCenter = Instance.new("Frame"); radarCenter.Size = UDim2.fromOffset(7,7)
 radarCenter.Position = UDim2.fromScale(0.5,0.5); radarCenter.AnchorPoint = Vector2.new(0.5,0.5)
 radarCenter.BackgroundColor3 = THEME.NeonBlue; radarCenter.BorderSizePixel = 0; radarCenter.Parent = radarFrame
@@ -2144,7 +2172,7 @@ local function configSnapshot()
     local keys = {"espEnabled","espChams","espSkeleton","espNames","espBox","espBox2","espHealth","espDistance","espArmor","espTracers","espRainbow","espGlowRainbow","espBoxFill","espHealthText","espRoleEnabled","hitEnabled","hitMarkerEnabled","hitSoundEnabled","killSoundEnabled","deathSoundEnabled","hitSoundChoice","killSoundChoice","hitEffectEnabled","hitParticlesEnabled","sonicRingEnabled","stretchEnabled","stretchY","customFovEnabled","customFov","customTimeEnabled","customTime","noFallEnabled","speedEnabled","speedValue","jumpEnabled","jumpValue","spinBotEnabled","spinBotSpeed","radarEnabled","radarRadius","radarTeamCheck","spectatorListEnabled","systemMonitorEnabled","autoLoadConfig","noclipEnabled","flyEnabled","vehSpeedBoost","vehMaxSpeed","vehFly","vehWheelSize","fpsBoost","invisEnabled","clickTpEnabled","freecamEnabled","theme"}
     for _, key in ipairs(keys) do data[key] = state[key] end
     data.colors = {}
-    for _, key in ipairs({"espColor","espHpColor","espArmorColor","espBoxColor","espBox2Color","espSkeletonColor","espHeadColor","espTracerColor","hitColor"}) do
+    for _, key in ipairs({"espColor","espHpColor","espArmorColor","espBoxColor","espBox2Color","espSkeletonColor","espHeadColor","espTracerColor","hitColor","espRoleMurdererColor","espRoleSheriffColor","espRoleInnocentColor"}) do
         local color = state[key]
         data.colors[key] = {math.floor(color.R*255+0.5),math.floor(color.G*255+0.5),math.floor(color.B*255+0.5)}
     end
@@ -2202,6 +2230,15 @@ loadConfig = function(name)
     if state.freecamEnabled and setFreecam then setFreecam(true) end
     if refreshAllESP then refreshAllESP() end
     if spinBindButton then spinBindButton.Text = "SPIN BIND: " .. string.upper(state.spinBotBind.Name) end
+    if spinToggleSetter then spinToggleSetter(state.spinBotEnabled) end
+    if espToggleSetters then
+        local enabledByBind = {ESPBox3D=state.espBox,ESPBox2D=state.espBox2,ESPHealth=state.espHealth,ESPTracers=state.espTracers,ESPSkeleton=state.espSkeleton,ESPRole=state.espRoleEnabled}
+        for bindName,setter in pairs(espToggleSetters) do if setter then setter(enabledByBind[bindName]) end end
+    end
+    if playerToggleSetters then
+        local enabledByBind = {NoFall=state.noFallEnabled,Freecam=state.freecamEnabled,WalkSpeed=state.speedEnabled,JumpPower=state.jumpEnabled,Noclip=state.noclipEnabled,Flight=state.flyEnabled,ClickTeleport=state.clickTpEnabled,LocalInvisibility=state.invisEnabled}
+        for bindName,setter in pairs(playerToggleSetters) do if setter and enabledByBind[bindName] ~= nil then setter(enabledByBind[bindName]) end end
+    end
     return true,"Loaded"
 end
 
@@ -2261,6 +2298,7 @@ addConn(UserInputService.InputBegan:Connect(function(input, processed)
                     ESPBox3D = state.espBox, ESPBox2D = state.espBox2,
                     ESPHealth = state.espHealth, ESPTracers = state.espTracers,
                     ESPSkeleton = state.espSkeleton, ESPRole = state.espRoleEnabled,
+                    NoFall = state.noFallEnabled, Freecam = state.freecamEnabled,
                 })[bindName]) end
                 return
             end
@@ -2359,7 +2397,10 @@ unloadShine = function()
     if _G.ToggleFly then _G.ToggleFly = nil end
 end
 
-if state.autoLoadConfig and loadConfig then pcall(loadConfig, "default") end
+if configApiAvailable() and ensureConfigFolder() and type(isfile) == "function" and isfile("shine/autoload.txt") then
+    state.autoLoadConfig = true
+    if loadConfig then pcall(loadConfig, "default") end
+end
 
 if not unloaded then
     root.Visible = true
