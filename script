@@ -1063,6 +1063,11 @@ local function applySkyTheme(themeName)
     Lighting.Ambient=Color3.fromRGB(155,155,160)
     Lighting.OutdoorAmbient=Color3.fromRGB(165,165,170)
     state.skyTheme = themeName
+    local themeBySky = {
+        ["Navy Blue Anime Sky"]="Midnight Blue", ["Crimson Red"]="Crimson Ascension",
+        ["Toxic Matrix"]="Emerald Matrix", ["Neon Purple"]="Midnight Violet",
+    }
+    state.theme = themeBySky[themeName] or themeName
     local accent = SKY_ACCENTS[themeName]
     if accent then
         local defaults = {"espColor","espBoxColor","espBox2Color","espSkeletonColor","espTracerColor","espArmorColor"}
@@ -1193,7 +1198,20 @@ local accentThemes = {
 for _, themeInfo in ipairs(accentThemes) do
     local themeButton = Instance.new("TextButton"); themeButton.BackgroundColor3 = themeInfo[2]; themeButton.Text = themeInfo[1]; themeButton.TextColor3 = Color3.fromRGB(245,248,255); themeButton.Font = Enum.Font.GothamBold; themeButton.TextSize = 10; themeButton.ZIndex = 4; themeButton.Parent = accentGrid
     Instance.new("UICorner", themeButton).CornerRadius = UDim.new(0, 10)
-    themeButton.MouseButton1Click:Connect(function() state.theme = themeInfo[1]; applyAccentColor(themeInfo[2]) end)
+    themeButton.MouseButton1Click:Connect(function()
+        state.theme = themeInfo[1]
+        local skyByTheme = {
+            ["Midnight Blue"]="Navy Blue Anime Sky", ["Crimson Ascension"]="Crimson Red",
+            ["Emerald Matrix"]="Toxic Matrix", ["Midnight Violet"]="Neon Purple",
+        }
+        local skyName = skyByTheme[themeInfo[1]]
+        if skyName then
+            local ok = applySkyTheme(skyName)
+            if not ok then applyAccentColor(themeInfo[2]) end
+        else
+            applyAccentColor(themeInfo[2])
+        end
+    end)
 end
 addSectionHeader(settingsPage, "Config Manager")
 local configNameBox = Instance.new("TextBox")
