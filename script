@@ -5,7 +5,8 @@ local TweenService = game:GetService("TweenService")
 local SoundService = game:GetService("SoundService")
 local Lighting = game:GetService("Lighting")
 local InsertService = game:GetService("InsertService")
-local Stats = game:GetService("Stats")\nlocal HttpService = game:GetService("HttpService")
+local Stats = game:GetService("Stats")
+local HttpService = game:GetService("HttpService")
 local Debris = game:GetService("Debris")
 local CoreGui = game:GetService("CoreGui")
 local Terrain = workspace:FindFirstChildOfClass("Terrain")
@@ -37,7 +38,7 @@ local state = {
     espEnabled = true, espChams = true, espSkeleton = true, espNames = true, espBox = true, espBox2 = true,
     espHealth = true, espDistance = true, espArmor = true, espTracers = false, espTracerColor = Color3.fromRGB(255,255,255),
     espRainbow = false, espGlowRainbow = false,
-    hitEnabled = true, hitMarkerEnabled = true, hitSoundEnabled = false, killSoundEnabled = true, deathSoundEnabled = true, hitSoundChoice = 1, killSoundChoice = 1, deathSoundId = "118749295456779", hitEffectEnabled = true,
+    hitEnabled = true, hitMarkerEnabled = true, hitSoundEnabled = false, killSoundEnabled = true, deathSoundEnabled = true, hitSoundChoice = 1, killSoundChoice = 1, deathSoundId = "122153687786981", hitEffectEnabled = true,
     hitParticlesEnabled = true, sonicRingEnabled = false, hitMarkerSize = 10, hitMarkerDuration = 0.5,
     hitColor = Color3.fromRGB(255,255,255),
     contrastEnabled = false, contrastValue = 0.15,
@@ -981,7 +982,7 @@ local function playSelectedShineSound(soundId, volume)
 end
 local soundToggleGrid = createTwoColumnGrid(fpsPage)
 addCapsuleToggle(soundToggleGrid, "Hit Sound", state.hitSoundEnabled, function(v) state.hitSoundEnabled = v end)
-addCapsuleToggle(soundToggleGrid, "Kill Sound", state.deathSoundEnabled, function(v) state.deathSoundEnabled = v end)
+addCapsuleToggle(soundToggleGrid, "Kill Sound", state.killSoundEnabled, function(v) state.killSoundEnabled = v end)
 local hitSoundChoiceButton = Instance.new("TextButton")
 hitSoundChoiceButton.LayoutOrder = nextOrder()
 hitSoundChoiceButton.Size = UDim2.new(1, 0, 0, 38)
@@ -1416,11 +1417,12 @@ end
 
 -- Hit feedback system. Uses confirmed replicated health loss after a local click.
 local HIT_SOUND_OPTIONS_RUNTIME = {
-    "130243157994114", "121566025787365", "109316755832781", "132176641904643",
-    "139795256698131", "114303603199822", "98408313317612", "119380975384107",
+    "130243157994114", "121566025787365", "92724290372559",
+    "7147454322", "140323850218372",
 }
 local KILL_SOUND_OPTIONS_RUNTIME = {
-    "124823874897118", "78160779483835", "937885646", "17405655409", "134603827655529",
+    "937885646", "124823874897118", "137176923000279",
+    "139056779819258", "121852269393566", "122153687786981",
 }
 local ContentProvider = game:GetService("ContentProvider")
 local preloadedFeedbackSounds = {}
@@ -1600,19 +1602,6 @@ local function watchHitPlayer(plr)
 end
 for _,plr in ipairs(Players:GetPlayers()) do watchHitPlayer(plr) end
 addConn(Players.PlayerAdded:Connect(watchHitPlayer))
-local function watchLocalDeath(char)
-    local hum = char:WaitForChild("Humanoid", 8)
-    if not hum then return end
-    addConn(hum.Died:Connect(function()
-        if not unloaded and state.deathSoundEnabled then
-            local deathId = tostring(state.deathSoundId or LOCAL_DEATH_SOUND_ID):gsub("rbxassetid://", ""):gsub("%s", "")
-            if deathId:match("^%d+$") then pcall(playShineFeedbackSound, "rbxassetid://" .. deathId, 1.2) end
-        end
-    end))
-end
-if localPlayer.Character then task.spawn(watchLocalDeath, localPlayer.Character) end
-addConn(localPlayer.CharacterAdded:Connect(watchLocalDeath))
-
 -- ESP system. Shine interface is preserved.
 local DrawingNew = (type(Drawing) == "table" and Drawing.new) or nil
 local HAS_DRAWING = type(DrawingNew) == "function"
@@ -2207,7 +2196,7 @@ addConn(RunService.Heartbeat:Connect(function(dt)
         local fpsText = wmLabel and wmLabel.Text or "-- FPS"
         local pingText = "N/A"
         pcall(function() pingText = tostring(math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())) .. " ms" end)
-        monitorLabel.Text = "  " .. fpsText .. "\\n  Ping: " .. pingText .. "\\n  Uptime: " .. tostring(math.floor(os.clock()-monitorStarted)) .. "s"
+        monitorLabel.Text = "  " .. fpsText .. "\n  Ping: " .. pingText .. "\n  Uptime: " .. tostring(math.floor(os.clock()-monitorStarted)) .. "s"
     end
     if spectatorAccumulator >= 2 then
         spectatorAccumulator = 0
@@ -2271,6 +2260,13 @@ loadConfig = function(name)
             state[key] = value
         end
     end
+    local paletteByTheme = {
+        ["Midnight Blue"] = Color3.fromRGB(56,152,255),
+        ["Crimson Ascension"] = Color3.fromRGB(230,45,65),
+        ["Emerald Matrix"] = Color3.fromRGB(35,210,130),
+        ["Midnight Violet"] = Color3.fromRGB(155,85,255),
+    }
+    if paletteByTheme[state.theme] then applyAccentColor(paletteByTheme[state.theme]) end
     if state.fpsBoost and setMatteFPSBoost then setMatteFPSBoost(true) end
     if state.freecamEnabled and setFreecam then setFreecam(true) end
     if refreshAllESP then refreshAllESP() end
